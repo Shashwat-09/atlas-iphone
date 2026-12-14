@@ -1,0 +1,59 @@
+# Builds Atlas for iPhone on one of GitHub's Mac machines (Xcode is already installed there) and keeps the unsigned
+# Atlas.ipa as a download for 14 days. Signing and installing happen on the laptop: `xtool install Atlas.ipa`.
+#
+# This file only runs in the separate build repository, whose whole content is apps/iphone:
+# scripts/iphone/push-build.sh sends the folder there. In the main repository it does nothing.
+# The .ipa holds no laptop address and no key, and is built with the generic com.example ids; xtool renames them for
+# your Apple ID when it signs (the app follows that rename, see AtlasKit/AppGroupName.swift).
+name: Build iPhone app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-ipa
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Use the newest Xcode
+        run: |
+          xcode="$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)"
+          echo "Using $xcode"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          xcrun -sdk iphoneos -show-sdk-path
+          swift --version
+
+      - name: Install xtool
+        run: |
+          brew install xtool-org/tap/xtool
+          xtool --version
+
+      - name: Build
+        run: xtool dev build --configuration release --ipa
+
+      - name: Collect Atlas.ipa
+        run: |
+          ipa="$(find . -name '*.ipa' -not -path './.build/*' | head -1)"
+          if [ -z "$ipa" ]; then echo "No .ipa was made"; exit 1; fi
+          mkdir -p out
+          cp "$ipa" out/Atlas.ipa
+          ls -l out
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Atlas-ipa
+          path: out/Atlas.ipa
+          retention-days: 14
+          if-no-files-found: error

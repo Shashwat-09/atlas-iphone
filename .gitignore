@@ -1,0 +1,6 @@
+# Build output (SwiftPM, xtool) and the downloaded or built .ipa
+.build/
+.swiftpm/
+xtool/
+out/
+*.ipa

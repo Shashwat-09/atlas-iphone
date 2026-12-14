@@ -1,0 +1,39 @@
+import Foundation
+import AtlasKit
+import AtlasUI
+
+/// The phone-wide parts hook in here. The shell calls SystemHooks at these moments; SystemHooks passes each call on
+/// to RemindersSystem (reminders, notifications, AlarmKit, background refresh, the share queue) and LiveSystem
+/// (Live Activities, widgets, controls).
+@MainActor
+enum SystemHooks {
+    /// Once, from AtlasApp.init (register background tasks, notification categories, the notification delegate).
+    static func launch() {
+        RemindersSystem.launch()
+        LiveSystem.launch()
+    }
+
+    /// Each time the app comes to the front.
+    static func becameActive(model: AtlasModel) {
+        RemindersSystem.becameActive(model: model)
+        LiveSystem.becameActive(model: model)
+    }
+
+    /// When the app goes to the background.
+    static func wentToBackground(model: AtlasModel) {
+        RemindersSystem.wentToBackground(model: model)
+        LiveSystem.wentToBackground(model: model)
+    }
+
+    /// After sign-in, or when a saved session starts at launch.
+    static func signedIn(model: AtlasModel) {
+        RemindersSystem.signedIn(model: model)
+        LiveSystem.signedIn(model: model)
+    }
+
+    /// After sign-out.
+    static func signedOut() {
+        RemindersSystem.signedOut()
+        LiveSystem.signedOut()
+    }
+}

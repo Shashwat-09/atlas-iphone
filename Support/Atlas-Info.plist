@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- Only the keys added on top of the ones xtool writes itself. -->
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>Atlas</string>
+    <!-- The App Group the app and its extensions share (scripts/iphone/set-id.sh rewrites it with the bundle id). -->
+    <key>AtlasAppGroup</key>
+    <string>group.com.example.atlas</string>
+    <!-- atlasapp://open?route=chat.listen&conv=c1 : widgets, the control, App Intents and notifications open here. -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>atlas.open</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>atlasapp</string>
+            </array>
+        </dict>
+    </array>
+    <key>UILaunchScreen</key>
+    <dict/>
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+    </array>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Atlas listens when you press Talk, so you can ask it things by voice.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Atlas writes out what you say on this iPhone before it sends your question to your laptop.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Atlas uses the camera only while you scan the pairing code shown on your laptop.</string>
+    <key>NSFaceIDUsageDescription</key>
+    <string>Face ID confirms it is you before Atlas unlocks your laptop.</string>
+    <key>NSAlarmKitUsageDescription</key>
+    <string>Atlas rings reminders you must not miss like an alarm, even in silent mode.</string>
+    <key>NSSupportsLiveActivities</key>
+    <true/>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>fetch</string>
+        <string>processing</string>
+        <string>audio</string>
+    </array>
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array>
+        <string>atlas.refresh</string>
+    </array>
+</dict>
+</plist>

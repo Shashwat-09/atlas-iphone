@@ -1,0 +1,19 @@
+# Atlas for iPhone, built with xtool (https://xtool.sh). Holds no laptop address and no key.
+# Bundle IDs are unique across every Apple account: build with
+#   scripts/iphone/refresh.sh --id com.yourname.atlas
+# which copies the app to ~/atlas-iphone and sets your IDs and App Group there (set-id.sh), leaving these as they are.
+version: 1
+bundleID: com.example.atlas
+product: Atlas
+infoPath: Support/Atlas-Info.plist
+entitlementsPath: Support/Atlas.entitlements
+iconPath: Resources/AppIcon.png
+extensions:
+  - product: AtlasWidgets
+    bundleID: com.example.atlas.widgets
+    infoPath: Support/AtlasWidgets-Info.plist
+    entitlementsPath: Support/AtlasWidgets.entitlements
+  - product: AtlasShare
+    bundleID: com.example.atlas.share
+    infoPath: Support/AtlasShare-Info.plist
+    entitlementsPath: Support/AtlasShare.entitlements
