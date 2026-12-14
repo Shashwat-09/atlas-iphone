@@ -18,6 +18,7 @@ enum AgentPane: String, CaseIterable {
 private enum AgentsMode: String, CaseIterable {
     case needs = "Needs you"
     case everything = "Everything"
+    case office = "Office"
 }
 
 /// Agents: what needs you, what is running now, and every past session. Tap one for its chat and history.
@@ -63,6 +64,8 @@ struct AgentsView: View {
                 AgentsEverythingView(onOpen: { s in
                     open = AgentTarget(id: s.sessionId, agent: s.agent, project: s.project, pane: .history)
                 })
+            case .office:
+                AgentsOfficeView(onOpen: { target in open = target })
             }
         }
     }

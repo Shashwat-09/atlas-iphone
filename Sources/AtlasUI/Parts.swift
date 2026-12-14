@@ -310,7 +310,6 @@ public struct IndexTabs: View {
     private func chipLabel(_ item: String, index: Int, isOn: Bool) -> some View {
         let p = look.palette
         let text = Text(item).font(look.body.weight(.semibold)).lineLimit(1)
-        case .quiet:
             text
                 .foregroundStyle(isOn ? p.ink : p.ink2)
                 .padding(.horizontal, 16)
@@ -319,7 +318,6 @@ public struct IndexTabs: View {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .stroke(isOn ? p.ink : p.ink2.opacity(0.6), lineWidth: isOn ? 1.5 : 1)
                 )
-        }
     }
 }
 
