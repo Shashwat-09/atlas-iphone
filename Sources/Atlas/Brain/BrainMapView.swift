@@ -12,7 +12,7 @@ extension Color {
     }
 }
 
-/// The Brain map: the laptop's memory map drawn flat on black. Drag to move, pinch to zoom, tap a memory for its
+/// The Brain map: the laptop's memory map as a 3D brain (or galaxy) on black, drawn with SceneKit. Drag to turn it, pinch to zoom, tap a memory for its
 /// sheet. Read only, the same as the web's map.
 struct BrainMapView: View {
     let query: String
@@ -21,6 +21,8 @@ struct BrainMapView: View {
 
     @Environment(AtlasModel.self) private var model
     @Environment(\.look) private var look
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum Phase { case loading, failed, ready }
 
@@ -29,13 +31,11 @@ struct BrainMapView: View {
     @State private var graph = BrainMapGraph.empty
     @State private var kinds: [String: String] = [:]
     @State private var now = Date().timeIntervalSince1970
-    @State private var positions: [String: BrainMapPoint] = [:]
+    @State private var positions: [String: BrainV3] = [:]
     @State private var mapLook: BrainMapLook = .brain
     @State private var selected: String?
-    @State private var zoom = 1.0
-    @State private var pan = CGSize.zero
-    @State private var liveZoom = 1.0
-    @State private var livePan = CGSize.zero
+    @State private var resetToken = 0
+    @State private var visible = true
     @State private var tries = 0
 
     private var empty: Bool { BrainMap.isEmpty(raw, graph: graph) }
@@ -49,7 +49,7 @@ struct BrainMapView: View {
         ZStack {
             Color.black
             if phase == .ready && !empty {
-                canvas
+                scene
                 VStack {
                     lookPicker
                     Spacer(minLength: 0)
@@ -61,77 +61,18 @@ struct BrainMapView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: look.radius, style: .continuous))
         .task(id: "\(tries)|\(model.online)") { await load() }
-        .onChange(of: mapLook) { _, _ in positions = BrainMap.layout(graph, look: mapLook) }
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
+        .onChange(of: mapLook) { _, _ in positions = BrainLayout3D.layout(graph, look: mapLook) }
     }
 
     // MARK: Drawing
 
-    private var canvas: some View {
-        GeometryReader { geo in
-            let size = geo.size
-            let z = BrainMap.clampZoom(zoom * liveZoom)
-            let off = CGSize(width: pan.width + livePan.width, height: pan.height + livePan.height)
-            let base = Double(min(size.width, size.height)) / 2 * 0.9
-            let lit = matches
-            let sel = selected
-            Canvas { ctx, sz in
-                let c = CGPoint(x: sz.width / 2 + off.width, y: sz.height / 2 + off.height)
-                func at(_ p: BrainMapPoint) -> CGPoint {
-                    return CGPoint(x: c.x + p.x * base * z, y: c.y + p.y * base * z)
-                }
-                for e in graph.edges {
-                    guard let a = positions[e.a], let b = positions[e.b] else { continue }
-                    var path = Path()
-                    path.move(to: at(a))
-                    path.addLine(to: at(b))
-                    let touches = sel != nil && (e.a == sel || e.b == sel)
-                    ctx.stroke(path, with: .color(.white.opacity(touches ? 0.7 : 0.12)), lineWidth: touches ? 1.5 : 0.6)
-                }
-                for n in graph.nodes {
-                    guard let p = positions[n.id] else { continue }
-                    let pt = at(p)
-                    let r = CGFloat(3 + min(6, max(0, n.weight).squareRoot() * 1.2))
-                    let dim = lit != nil && !(lit!.contains(n.id))
-                    let colour = Color(brainHex: BrainMap.kindColours[n.kind] ?? "#c7c7cc")
-                    ctx.fill(Path(ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)),
-                             with: .color(colour.opacity(dim ? 0.15 : 0.95)))
-                    if n.id == sel {
-                        ctx.stroke(Path(ellipseIn: CGRect(x: pt.x - r - 4, y: pt.y - r - 4, width: r * 2 + 8, height: r * 2 + 8)),
-                                   with: .color(.white), lineWidth: 2)
-                    }
-                    if z >= 1.6 || n.id == sel {
-                        ctx.draw(Text(n.label).font(.caption2).foregroundStyle(Color.white.opacity(dim ? 0.2 : 0.85)),
-                                 at: CGPoint(x: pt.x, y: pt.y + r + 8))
-                    }
-                }
-            }
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 6)
-                    .onChanged { v in livePan = v.translation }
-                    .onEnded { v in
-                        pan = CGSize(width: pan.width + v.translation.width, height: pan.height + v.translation.height)
-                        livePan = .zero
-                    }
-            )
-            .simultaneousGesture(
-                MagnifyGesture()
-                    .onChanged { v in liveZoom = v.magnification }
-                    .onEnded { v in
-                        zoom = BrainMap.clampZoom(zoom * v.magnification)
-                        liveZoom = 1
-                    }
-            )
-            .simultaneousGesture(
-                SpatialTapGesture().onEnded { tap in
-                    let cx = Double(size.width / 2 + off.width), cy = Double(size.height / 2 + off.height)
-                    let u = BrainMapPoint(x: (Double(tap.location.x) - cx) / (base * z),
-                                          y: (Double(tap.location.y) - cy) / (base * z))
-                    selected = BrainMap.nearest(to: u, in: positions, maxDistance: 24 / (base * z))
-                }
-            )
-        }
-        .accessibilityLabel("Your memories as a map. Drag to move it, pinch to zoom, tap a memory to read it.")
+    private var scene: some View {
+        BrainSceneView(graph: graph, positions: positions, look: mapLook, selected: selected, matches: matches,
+                       paused: !visible || scenePhase != .active, reduceMotion: reduceMotion,
+                       resetToken: resetToken, onSelect: { selected = $0 })
+            .accessibilityLabel("Your memories as a 3D brain. Drag to turn it, pinch to zoom, tap a memory to read it.")
     }
 
     private var lookPicker: some View {
@@ -150,15 +91,10 @@ struct BrainMapView: View {
                 .accessibilityAddTraits(mapLook == l ? .isSelected : [])
             }
             Spacer()
-            if zoom != 1 || pan != .zero {
-                Button("Reset") {
-                    zoom = 1
-                    pan = .zero
-                }
+            Button("Reset") { resetToken += 1 }
                 .font(look.caption)
                 .foregroundStyle(Color.white)
                 .frame(minHeight: 32)
-            }
         }
         .padding(10)
     }
@@ -256,7 +192,7 @@ struct BrainMapView: View {
             graph = BrainMap.graph(from: r)
             kinds = BrainMap.kinds(from: r)
             now = JSON.double(r["now"]) ?? Date().timeIntervalSince1970
-            positions = BrainMap.layout(graph, look: mapLook)
+            positions = BrainLayout3D.layout(graph, look: mapLook)
             if let s = selected, !graph.nodes.contains(where: { $0.id == s }) { selected = nil }
             phase = .ready
         } catch {
