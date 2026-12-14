@@ -64,6 +64,21 @@ still need steps 1 to 3 above (Ubuntu, usbipd, the tools) for installing it on t
 6. **Every 7 days:** run the same `xtool install` with the same `Atlas.ipa`. A new build is needed only when the app
    changes.
 
+## Install with Sideloadly instead (Windows only, no Ubuntu or usbipd)
+
+1. Get `Atlas.ipa` from the GitHub build (above).
+2. Install Sideloadly (sideloadly.org) and Apple's Devices app or iTunes, so Windows sees the iPhone.
+3. Plug in the iPhone, unlock it and tap Trust. In Sideloadly drop in `Atlas.ipa`, pick the iPhone, type an Apple ID
+   (one used only for signing is safer) and press Start. Leave Advanced Options as they are: the automatic bundle ID,
+   and keep the extensions (widgets and Save to Atlas; with them the app uses 3 of the 10 app ids a free Apple ID gets
+   per week).
+4. Developer Mode and Trust, as in steps 7 and 9 of the first list.
+5. Every 7 days: Sideloadly's automatic refresh, or install the same `Atlas.ipa` again with the same Apple ID (the
+   app keeps its data).
+
+Each signer renames the App Group its own way; the app reads the real one from its signing profile
+(`AtlasKit/AppGroupName.swift`), so widgets and Save to Atlas keep working with Sideloadly, AltStore or xtool.
+
 ## Free Apple ID or the paid plan
 
 | | Free Apple ID | Paid plan (99 USD a year) |

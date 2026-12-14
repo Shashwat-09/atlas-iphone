@@ -4,13 +4,21 @@ import AtlasKit
 
 /// What the app and its extensions (widgets, the Share extension) share through the App Group: the laptop session,
 /// the reminder pairing, and small cached data. Secrets live in the Keychain, never in UserDefaults.
-/// The group id comes from the "AtlasAppGroup" key in each target's Info.plist (set-id.sh rewrites it), adjusted
-/// when xtool renamed the ids while signing (see AppGroupName).
+/// The group id is the one the signing profile really grants (Sideloadly, AltStore and xtool each rename it their own
+/// way), else the "AtlasAppGroup" key in each target's Info.plist (set-id.sh rewrites it): see AppGroupName.
 public enum SharedStore {
     public static let appGroup: String = AppGroupName.resolve(
         declared: Bundle.main.object(forInfoDictionaryKey: "AtlasAppGroup") as? String,
-        bundleID: Bundle.main.bundleIdentifier
+        bundleID: Bundle.main.bundleIdentifier,
+        profileGroups: embeddedProfileGroups()
     )
+
+    /// Each bundle (the app and every extension) carries its own embedded.mobileprovision when signed for a device.
+    private static func embeddedProfileGroups() -> [String] {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url) else { return [] }
+        return ProvisioningProfile.appGroups(profileData: data)
+    }
 
     public static var defaults: UserDefaults { UserDefaults(suiteName: appGroup) ?? .standard }
 
