@@ -178,7 +178,7 @@ struct HomeView: View {
                                    onChoose: { choice in
                                        Task { await ctl.answer(p, choice: choice, model: model) }
                                    },
-                                   onOffice: { router.openWeb("agents") })
+                                   onOffice: { router.openAgents() })
             }
         }
     }
@@ -348,7 +348,7 @@ struct HomeView: View {
             HStack(spacing: 12) {
                 TileButton(title: "Office",
                            line: HomeLogic.officeLine(agents: model.state.agents, needs: model.state.permissions.count)) {
-                    router.openWeb("agents")
+                    router.openAgents()
                 }
                 TileButton(title: "Save", line: saveLine) {
                     router.openSave()

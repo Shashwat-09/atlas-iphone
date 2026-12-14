@@ -14,9 +14,6 @@ struct SettingsView: View {
     @State private var showPair = false
     @State private var confirmSignOut = false
 
-    private let themes: [(id: String, name: String)] = [
-        ("notebook", "Notebook"), ("halo", "Halo"), ("native", "Native"), ("quiet", "Quiet"),
-    ]
     private let modes: [(id: String, name: String)] = [
         ("light", "Light"), ("dark", "Dark"), ("system", "Same as iPhone"),
     ]
@@ -26,7 +23,7 @@ struct SettingsView: View {
             PageHeader(title: "Settings") { router.back() }
             AtlasPage(bottomInset: 24) {
                 laptopSection
-                themeSection
+                lookSection
                 if #available(iOS 26, *) { remindersSection }
                 otherSection
                 StatusLine(message: $status)
@@ -63,21 +60,11 @@ struct SettingsView: View {
         }
     }
 
-    private var themeSection: some View {
+    private var lookSection: some View {
         VStack(alignment: .leading, spacing: 4) {
-            SectionLabel("Theme")
-            ForEach(themes, id: \.id) { t in
-                Button { setLook(theme: t.id, mode: nil) } label: {
-                    AtlasRow(t.name) {
-                        if model.state.lookTheme == t.id { Image(systemName: "checkmark") }
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(model.state.lookTheme == t.id ? .isSelected : [])
-            }
-            SectionLabel("Light or dark").padding(.top, 12)
+            SectionLabel("Light or dark")
             ForEach(modes, id: \.id) { m in
-                Button { setLook(theme: nil, mode: m.id) } label: {
+                Button { setLook(mode: m.id) } label: {
                     AtlasRow(m.name) {
                         if model.state.lookMode == m.id { Image(systemName: "checkmark") }
                     }
@@ -133,10 +120,10 @@ struct SettingsView: View {
         if let u = URL(string: s) { UIApplication.shared.open(u) }
     }
 
-    private func setLook(theme: String?, mode: String?) {
+    private func setLook(mode: String) {
         Haptics.tick()
         Task {
-            let ok = await model.setLook(theme: theme, mode: mode)
+            let ok = await model.setLook(theme: nil, mode: mode)
             if !ok { status = "Can't reach the laptop, so the look did not change." }
         }
     }

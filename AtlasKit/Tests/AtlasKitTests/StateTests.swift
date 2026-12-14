@@ -33,7 +33,7 @@ final class StateTests: XCTestCase {
     func testSnapshotReadsZeroOneBooleansAndStringIds() {
         let s = AtlasState.fromSnapshot(snapshot)
         XCTAssertEqual(s.version, "1.2")
-        XCTAssertEqual(s.lookTheme, "halo")
+        XCTAssertEqual(s.lookTheme, "quiet")
         XCTAssertEqual(s.lookMode, "dark")
         XCTAssertFalse(s.soundsEnabled)
         XCTAssertEqual(s.todos.count, 2)
@@ -61,7 +61,7 @@ final class StateTests: XCTestCase {
 
     func testSnapshotWithNothingGivesDefaults() {
         let s = AtlasState.fromSnapshot([:])
-        XCTAssertEqual(s.lookTheme, "notebook")
+        XCTAssertEqual(s.lookTheme, "quiet")
         XCTAssertEqual(s.lookMode, "system")
         XCTAssertTrue(s.soundsEnabled)
         XCTAssertTrue(s.todos.isEmpty)
@@ -69,9 +69,9 @@ final class StateTests: XCTestCase {
         XCTAssertNil(s.away)
     }
 
-    func testUnknownThemeFallsBackToNotebook() {
+    func testAnyThemeFromTheLaptopBecomesQuiet() {
         let s = AtlasState().reducing(ev("settings.changed", ["settings": ["look.theme": "clay", "look.mode": "purple"]]))
-        XCTAssertEqual(s.lookTheme, "notebook")
+        XCTAssertEqual(s.lookTheme, "quiet")
         XCTAssertEqual(s.lookMode, "system")
     }
 

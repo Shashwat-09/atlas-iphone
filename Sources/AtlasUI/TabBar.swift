@@ -53,9 +53,6 @@ public struct GlassTabBar: View {
 
     private var cornerRadius: CGFloat {
         switch look.theme {
-        case .notebook: return 20
-        case .halo: return barHeight / 2
-        case .native: return 26
         case .quiet: return 14
         }
     }
@@ -144,7 +141,7 @@ public struct GlassTabBar: View {
         }
     }
 
-    /// The selection lens that follows your thumb. Notebook shows it only while pressed (its tabs are paper).
+    /// The selection lens that follows your thumb.
     @ViewBuilder
     private func lens(width: CGFloat, height: CGFloat, pressed: Bool) -> some View {
         let r = max(cornerRadius - pad, 8)
@@ -155,17 +152,6 @@ public struct GlassTabBar: View {
                 .strokeBorder(look.palette.ink2, lineWidth: 1)
                 .frame(width: width, height: height)
                 .scaleEffect(pressed ? 1.05 : 1)
-        case .notebook:
-            shape
-                .fill(look.palette.surface2)
-                .frame(width: width, height: height)
-                .scaleEffect(pressed ? 1.06 : 1)
-                .opacity(pressed ? 1 : 0)
-        default:
-            shape
-                .fill(look.palette.surface2)
-                .frame(width: width, height: height)
-                .scaleEffect(pressed ? 1.06 : 1)
         }
     }
 
@@ -174,11 +160,7 @@ public struct GlassTabBar: View {
         let isOn = tab.id == selection
         let traits: AccessibilityTraits = isOn ? [.isButton, .isSelected] : [.isButton]
         Group {
-            if look.theme == .notebook {
-                notebookItem(tab, index: index, isOn: isOn, hot: hot)
-            } else {
-                plainItem(tab, isOn: isOn, hot: hot)
-            }
+            plainItem(tab, isOn: isOn, hot: hot)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tab.label)
@@ -207,46 +189,10 @@ public struct GlassTabBar: View {
     }
 
     private func plainItem(_ tab: AtlasTab, isOn: Bool, hot: Bool) -> some View {
-        let onColor: Color = look.theme == .native ? look.palette.accent : look.palette.ink
+        let onColor: Color = look.palette.ink
         return itemContent(tab, color: (isOn || hot) ? onColor : look.palette.ink2, hot: hot)
     }
 
-    /// Notebook: coloured paper index tabs inside the glass (phone-glass.css 52-67).
-    private func notebookItem(_ tab: AtlasTab, index: Int, isOn: Bool, hot: Bool) -> some View {
-        let c = notebookIndexColors[index % notebookIndexColors.count]
-        let dark = look.palette.isDark
-        let paper: Color
-        let ink: Color
-        let edge: Color
-        let edgeAtTop: Bool
-        let edgeVisible: Bool
-        if dark {
-            paper = isOn ? c.bright : Color(atlasHex: 0x1C1C1E)
-            ink = isOn ? Color(atlasHex: 0x000000) : Color(atlasHex: 0xEBEBF5)
-            edge = c.bright
-            edgeAtTop = true
-            edgeVisible = !isOn
-        } else {
-            paper = isOn ? look.palette.page : c.light
-            ink = Color(atlasHex: 0x141414)
-            edge = c.light
-            edgeAtTop = false
-            edgeVisible = isOn
-        }
-        let tabShape = UnevenRoundedRectangle(topLeadingRadius: 13, bottomLeadingRadius: 15,
-                                              bottomTrailingRadius: 15, topTrailingRadius: 13,
-                                              style: .continuous)
-        return itemContent(tab, color: ink, hot: hot)
-            .background(paper, in: tabShape)
-            .overlay(alignment: edgeAtTop ? .top : .bottom) {
-                Rectangle()
-                    .fill(edge)
-                    .frame(height: edgeAtTop ? 3 : 4)
-                    .opacity(edgeVisible ? 1 : 0)
-            }
-            .clipShape(tabShape)
-            .padding(.horizontal, 2)
-    }
 }
 
 public extension View {

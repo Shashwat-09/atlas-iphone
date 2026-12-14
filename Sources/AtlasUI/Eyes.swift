@@ -71,13 +71,6 @@ public struct AtlasEyes: View {
 
     private var shape: EyeShape {
         switch look.theme {
-        case .notebook:
-            return EyeShape(w: 3.5, h: 13, r: 2, gap: 7, tiltLeft: -3, tiltRight: 4, glow: false)
-        case .halo:
-            // Larger and glowing.
-            return EyeShape(w: 6.5, h: 15, r: 3.25, gap: 7, tiltLeft: 0, tiltRight: 0, glow: true)
-        case .native:
-            return EyeShape(w: 5, h: 12, r: 3, gap: 6, tiltLeft: 0, tiltRight: 0, glow: false)
         case .quiet:
             // Plain round dots.
             return EyeShape(w: 5, h: 5, r: 2.5, gap: 7, tiltLeft: 0, tiltRight: 0, glow: false)

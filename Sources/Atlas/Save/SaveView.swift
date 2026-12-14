@@ -34,6 +34,8 @@ struct SaveView: View {
     @State private var message: String?
     @State private var detail: SaveBrief?
     @State private var shareItem: SaveShareItem?
+    @State private var linkText = ""
+    @State private var adding = false
 
     var body: some View {
         ZStack {
@@ -60,6 +62,7 @@ struct SaveView: View {
                 .foregroundStyle(look.palette.ink2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             searchField
+            addField
             IndexTabs(SaveTabs.all, selection: $tab)
             StatusLine(message: $message)
             content
@@ -101,6 +104,66 @@ struct SaveView: View {
         .padding(.horizontal, 12)
         .frame(minHeight: 44)
         .background(look.palette.surface2, in: RoundedRectangle(cornerRadius: look.radius, style: .continuous))
+    }
+
+    /// Save a link or some words: type it or paste what was copied.
+    private var addField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "link")
+                .foregroundStyle(look.palette.ink2)
+                .accessibilityHidden(true)
+            TextField("Paste a reel or link to save", text: $linkText)
+                .font(look.body)
+                .foregroundStyle(look.palette.ink)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .onSubmit { addLink() }
+            if linkText.isEmpty {
+                Button("Paste") {
+                    linkText = (UIPasteboard.general.string ?? UIPasteboard.general.url?.absoluteString ?? "")
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                .font(look.body)
+                .foregroundStyle(look.palette.accent)
+                .frame(minHeight: 44)
+            } else {
+                Button("Save") { addLink() }
+                    .font(look.body.weight(.semibold))
+                    .foregroundStyle(look.palette.accent)
+                    .frame(minHeight: 44)
+                    .disabled(adding)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 44)
+        .background(look.palette.surface2, in: RoundedRectangle(cornerRadius: look.radius, style: .continuous))
+    }
+
+    private func addLink() {
+        let text = linkText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty || adding { return }
+        let lower = text.lowercased()
+        let isLink = (lower.hasPrefix("http://") || lower.hasPrefix("https://"))
+            && text.rangeOfCharacter(from: .whitespacesAndNewlines) == nil
+        adding = true
+        Task {
+            defer { adding = false }
+            do {
+                let link = try model.requireLink()
+                let added = try await AtlasAPI.saveAdd(link, url: isLink ? text : nil, text: isLink ? nil : text)
+                if !added.saved && !added.message.isEmpty {
+                    message = added.message
+                } else {
+                    message = "Saved to Atlas."
+                    linkText = ""
+                    Haptics.success()
+                    await reload()
+                }
+            } catch {
+                message = SaveTabs.error(error)
+            }
+        }
     }
 
     private var shown: [SaveBrief] {

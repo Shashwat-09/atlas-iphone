@@ -1,5 +1,5 @@
 // Look.swift
-// The four Atlas themes (Notebook, Halo, Native, Quiet), each in light and dark, as one value you read from the
+// The Atlas theme (Quiet only), in light and dark, as one value you read from the
 // environment. Colours are copied from the web app's themes (apps/island/src/styles/themes.css, phone-*.css).
 // Dark is Apple black (#000000) for the page in every theme.
 
@@ -8,13 +8,11 @@ import SwiftUI
 // MARK: - Ids
 
 public enum ThemeId: String, CaseIterable {
-    case notebook, halo, native, quiet
+    case quiet
 
-    /// Unknown ids (and the removed "clay" theme) become Notebook, the default.
-    public static func from(_ id: String?) -> ThemeId {
-        guard let id = id else { return .notebook }
-        return ThemeId(rawValue: id.lowercased()) ?? .notebook
-    }
+    /// Quiet is the only theme. Whatever id is passed (storage, the laptop, an old theme name) is ignored.
+    public static func from(_ id: String?) -> ThemeId { return .quiet }
+
 }
 
 public enum ModeId: String {
@@ -108,78 +106,19 @@ public struct Look {
     public static func make(theme: ThemeId, isDark: Bool) -> Look {
         let p = Look.paletteFor(theme: theme, isDark: isDark)
         let orange = isDark ? Color(atlasHex: 0xFF9F0A) : Color(atlasHex: 0xB85400)
-        switch theme {
-        case .notebook:
-            // Headings in New York (the system serif); body in the system face.
-            return Look(theme: theme, palette: p,
-                        title: Font.system(.title, design: .serif, weight: .semibold),
-                        heading: Font.system(.title3, design: .serif, weight: .semibold),
-                        body: Font.system(.body),
-                        caption: Font.system(.footnote),
-                        label: Font.system(.footnote, design: .default, weight: .semibold),
-                        radius: 8, needsYou: orange)
-        case .halo:
-            return Look(theme: theme, palette: p,
-                        title: Font.system(.title2, design: .default, weight: .semibold),
-                        heading: Font.system(.headline, design: .default, weight: .semibold),
-                        body: Font.system(.body),
-                        caption: Font.system(.footnote),
-                        label: Font.system(.footnote, design: .default, weight: .semibold),
-                        radius: 24, needsYou: orange)
-        case .native:
-            return Look(theme: theme, palette: p,
-                        title: Font.system(.title, design: .default, weight: .bold),
-                        heading: Font.system(.headline, design: .default, weight: .semibold),
-                        body: Font.system(.body),
-                        caption: Font.system(.footnote),
-                        label: Font.system(.footnote, design: .default, weight: .regular),
-                        radius: 14, needsYou: orange)
-        case .quiet:
-            return Look(theme: theme, palette: p,
+        return Look(theme: theme, palette: p,
                         title: Font.system(.title2, design: .default, weight: .regular),
                         heading: Font.system(.headline, design: .default, weight: .regular),
                         body: Font.system(.body),
                         caption: Font.system(.footnote),
                         label: Font.system(.footnote, design: .default, weight: .medium),
                         radius: 4, needsYou: orange)
-        }
     }
 
-    // Values: themes.css notebook dark 19-36 / light 49-66, halo 81-98 / 110-127, native 142-159 / 171-188,
-    // quiet 203-226 / light block right after. Dark pages are all #000000 (Apple black).
+    // Values: themes.css quiet 203-226 / light block right after. Dark pages are all #000000 (Apple black).
     static func paletteFor(theme: ThemeId, isDark: Bool) -> Palette {
         func c(_ hex: UInt32, _ o: Double = 1) -> Color { return Color(atlasHex: hex, opacity: o) }
         switch (theme, isDark) {
-        case (.notebook, false):
-            return Palette(page: c(0xFFFFFF), surface: c(0xF1F0EC), surface2: c(0xE6E4DE),
-                           ink: c(0x141414), ink2: c(0x5D5D58), accent: c(0x1D3FFF), onAccent: c(0xFFFFFF),
-                           line: c(0x141414, 0.14), eyes: c(0x141414),
-                           good: c(0x17702F), warn: c(0x8A5300), bad: c(0xB3261E), isDark: false)
-        case (.notebook, true):
-            return Palette(page: c(0x000000), surface: c(0x1C1C1E), surface2: c(0x2C2C2E),
-                           ink: c(0xF5F5F7), ink2: c(0x98989F), accent: c(0x409CFF), onAccent: c(0x000000),
-                           line: c(0xF5F5F7, 0.14), eyes: c(0xF5F5F7),
-                           good: c(0x30D158), warn: c(0xFFD60A), bad: c(0xFF6961), isDark: true)
-        case (.halo, false):
-            return Palette(page: c(0xECEEF2), surface: c(0xFFFFFF), surface2: c(0xF3F4F7),
-                           ink: c(0x0E0F12), ink2: c(0x555A65), accent: c(0x0E0F12), onAccent: c(0xFFFFFF),
-                           line: c(0x10121C, 0.12), eyes: c(0x0E0F12),
-                           good: c(0x17702F), warn: c(0x8A5300), bad: c(0xB3261E), isDark: false)
-        case (.halo, true):
-            return Palette(page: c(0x000000), surface: c(0x181A1F), surface2: c(0x262930),
-                           ink: c(0xF2F3F5), ink2: c(0xA4A9B4), accent: c(0xF2F3F5), onAccent: c(0x0E0F12),
-                           line: c(0xFFFFFF, 0.12), eyes: c(0xF2F3F5),
-                           good: c(0x3DDC84), warn: c(0xFFD60A), bad: c(0xFF6961), isDark: true)
-        case (.native, false):
-            return Palette(page: c(0xF2F2F7), surface: c(0xFFFFFF), surface2: c(0xE5E5EA),
-                           ink: c(0x000000), ink2: c(0x505055), accent: c(0x0050C8), onAccent: c(0xFFFFFF),
-                           line: c(0x3C3C43, 0.2), eyes: c(0x0050C8),
-                           good: c(0x17702F), warn: c(0x8A5300), bad: c(0xB3261E), isDark: false)
-        case (.native, true):
-            return Palette(page: c(0x000000), surface: c(0x1C1C1E), surface2: c(0x2C2C2E),
-                           ink: c(0xFFFFFF), ink2: c(0xAEAEB2), accent: c(0x6BB0FF), onAccent: c(0x000000),
-                           line: c(0xFFFFFF, 0.14), eyes: c(0x6BB0FF),
-                           good: c(0x30D158), warn: c(0xFF9F0A), bad: c(0xFF6961), isDark: true)
         case (.quiet, false):
             return Palette(page: c(0xFFFFFF), surface: c(0xFFFFFF), surface2: c(0xF4F4F4),
                            ink: c(0x111111), ink2: c(0x5E5E5E), accent: c(0x111111), onAccent: c(0xFFFFFF),
@@ -194,26 +133,10 @@ public struct Look {
     }
 }
 
-// MARK: - Notebook index colours
-
-/// The coloured paper tabs of Notebook (phone-glass.css 57-61): pastel for light, bright for dark.
-struct IndexColor {
-    let light: Color
-    let bright: Color
-}
-
-let notebookIndexColors: [IndexColor] = [
-    IndexColor(light: Color(atlasHex: 0xFFE95C), bright: Color(atlasHex: 0xFFD60A)),
-    IndexColor(light: Color(atlasHex: 0xFFC7DC), bright: Color(atlasHex: 0xFF375F)),
-    IndexColor(light: Color(atlasHex: 0xCDF2C4), bright: Color(atlasHex: 0x30D158)),
-    IndexColor(light: Color(atlasHex: 0xC8DCFF), bright: Color(atlasHex: 0x409CFF)),
-    IndexColor(light: Color(atlasHex: 0xBFEEE4), bright: Color(atlasHex: 0x64D2FF)),
-]
-
 // MARK: - Environment
 
 private struct LookKey: EnvironmentKey {
-    static let defaultValue: Look = Look.make(theme: .notebook, isDark: false)
+    static let defaultValue: Look = Look.make(theme: .quiet, isDark: false)
 }
 
 extension EnvironmentValues {

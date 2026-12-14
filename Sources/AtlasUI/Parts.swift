@@ -30,7 +30,7 @@ public struct AtlasPage<Content: View>: View {
                 VStack(alignment: .leading, spacing: 16) {
                     if let state = eyes {
                         HStack {
-                            AtlasEyes(state: state, size: look.theme == .halo ? 72 : 48, level: eyesLevel)
+                            AtlasEyes(state: state, size: 48, level: eyesLevel)
                             Spacer(minLength: 0)
                         }
                     }
@@ -173,9 +173,6 @@ private struct PillButtonStyle: ButtonStyle {
 
     private var shape: AnyShape {
         switch look.theme {
-        case .notebook: return AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        case .halo: return AnyShape(Capsule())
-        case .native: return AnyShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         case .quiet: return AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
         }
     }
@@ -193,9 +190,7 @@ private struct PillButtonStyle: ButtonStyle {
         }
         switch kind {
         case .primary:
-            let fill = look.theme == .notebook ? p.ink : p.accent
-            let text = look.theme == .notebook ? p.page : p.onAccent
-            return (fill, text, Color.clear)
+            return (p.accent, p.onAccent, Color.clear)
         case .secondary:
             return (p.surface2, p.ink, Color.clear)
         case .outline:
@@ -273,7 +268,7 @@ public struct StatusLine: View {
 
 // MARK: - Index tabs (filters)
 
-/// Notebook's coloured paper index tabs, used as filters. Other themes show their own chips.
+/// Outlined chips used as filters.
 public struct IndexTabs: View {
     @Environment(\.look) private var look
     private let items: [String]
@@ -286,19 +281,13 @@ public struct IndexTabs: View {
 
     public var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            if look.theme == .halo {
-                row
-                    .padding(4)
-                    .background(Capsule().fill(look.palette.surface2))
-            } else {
-                row
-                    .padding(.horizontal, 2)
-            }
+            row
+                .padding(.horizontal, 2)
         }
     }
 
     private var row: some View {
-        HStack(spacing: look.theme == .notebook ? 4 : 8) {
+        HStack(spacing: 8) {
             ForEach(Array(items.enumerated()), id: \.offset) { pair in
                 chip(pair.element, index: pair.offset)
             }
@@ -321,39 +310,6 @@ public struct IndexTabs: View {
     private func chipLabel(_ item: String, index: Int, isOn: Bool) -> some View {
         let p = look.palette
         let text = Text(item).font(look.body.weight(.semibold)).lineLimit(1)
-        switch look.theme {
-        case .notebook:
-            let c = notebookIndexColors[index % notebookIndexColors.count]
-            let paper: Color = p.isDark ? (isOn ? c.bright : Color(atlasHex: 0x1C1C1E)) : (isOn ? p.page : c.light)
-            let ink: Color = p.isDark ? (isOn ? Color(atlasHex: 0x000000) : Color(atlasHex: 0xEBEBF5)) : Color(atlasHex: 0x141414)
-            let edge: Color = p.isDark ? c.bright : c.light
-            let shape = UnevenRoundedRectangle(topLeadingRadius: 11, bottomLeadingRadius: 2,
-                                               bottomTrailingRadius: 2, topTrailingRadius: 11,
-                                               style: .continuous)
-            text
-                .foregroundStyle(ink)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 44)
-                .background(paper, in: shape)
-                .overlay(alignment: p.isDark ? .top : .bottom) {
-                    Rectangle()
-                        .fill(edge)
-                        .frame(height: 3)
-                        .opacity(p.isDark ? (isOn ? 0 : 1) : (isOn ? 1 : 0))
-                }
-                .clipShape(shape)
-        case .halo:
-            text
-                .foregroundStyle(isOn ? p.ink : p.ink2)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 44)
-                .background(Capsule().fill(isOn ? p.surface : Color.clear))
-        case .native:
-            text
-                .foregroundStyle(isOn ? p.onAccent : p.ink)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 44)
-                .background(Capsule().fill(isOn ? p.accent : p.surface2))
         case .quiet:
             text
                 .foregroundStyle(isOn ? p.ink : p.ink2)

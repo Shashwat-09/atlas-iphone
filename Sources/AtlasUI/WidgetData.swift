@@ -30,7 +30,7 @@ public struct WidgetData: Codable, Equatable {
     public var reminderText: String?
     public var reminderAt: Date?
 
-    public init(updated: Date = Date(), theme: String = "notebook", mode: String = "system",
+    public init(updated: Date = Date(), theme: String = "quiet", mode: String = "system",
                 nextEventTitle: String? = nil, nextEventAt: Date? = nil, todos: [WidgetTodo] = [],
                 todosLeft: Int = 0, todosDoneToday: Int = 0, reminderText: String? = nil, reminderAt: Date? = nil) {
         self.updated = updated

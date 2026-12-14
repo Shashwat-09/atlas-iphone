@@ -4,7 +4,7 @@ import UserNotifications
 import AtlasKit
 import AtlasUI
 
-/// The shell: Connect/sign-in until signed in, then the four tabs with the glass tab bar and pushed pages.
+/// The shell: Connect/sign-in until signed in, then the five tabs with the glass tab bar and pushed pages.
 struct RootView: View {
     @Environment(AtlasModel.self) private var model
     @Environment(AppRouter.self) private var router
@@ -18,6 +18,7 @@ struct RootView: View {
     private let tabs: [AtlasTab] = [
         AtlasTab(id: "home", label: "Home", systemImage: "house"),
         AtlasTab(id: "chat", label: "Chat", systemImage: "bubble.left"),
+        AtlasTab(id: "save", label: "Save", systemImage: "bookmark"),
         AtlasTab(id: "brain", label: "Brain", systemImage: "brain.head.profile"),
         AtlasTab(id: "laptop", label: "Laptop", systemImage: "laptopcomputer"),
     ]
@@ -31,7 +32,7 @@ struct RootView: View {
             }
         }
         .atlasLook(
-            theme: model.signedIn ? ThemeId.from(model.state.lookTheme) : ThemeId.notebook,
+            theme: ThemeId.quiet,
             mode: model.signedIn ? ModeId.from(model.state.lookMode) : ModeId.system
         )
         .onChange(of: scenePhase, initial: true) { _, phase in handle(phase) }
@@ -62,7 +63,7 @@ struct RootView: View {
     }
 
     private var barVisible: Bool {
-        return router.path.isEmpty || router.path.last == .save
+        return router.path.isEmpty
     }
 
     private var tabsHost: some View {
@@ -99,6 +100,7 @@ struct RootView: View {
     private func tabContent(_ id: String) -> some View {
         switch id {
         case "chat": ChatView()
+        case "save": SaveView()
         case "brain": BrainView()
         case "laptop": LaptopView()
         default: HomeView()
@@ -108,9 +110,9 @@ struct RootView: View {
     @ViewBuilder
     private func destination(_ route: AtlasRoute) -> some View {
         switch route {
-        case .save: SaveView().pushedPage()
         case .screen(let control): ScreenView(control: control).pushedPage()
         case .settings: SettingsView().pushedPage()
+        case .agents: AgentsView().pushedPage()
         case .web(let query): WebPage(query: query).pushedPage()
         }
     }

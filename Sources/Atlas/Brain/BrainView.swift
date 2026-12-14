@@ -5,7 +5,6 @@ import AtlasUI
 /// Brain: what Atlas has learned, by group, with search.
 struct BrainView: View {
     @Environment(AtlasModel.self) private var model
-    @Environment(AppRouter.self) private var router
     @Environment(\.look) private var look
 
     @State private var groups: [BrainGroup] = []
@@ -14,32 +13,67 @@ struct BrainView: View {
     @State private var loaded = false
     @State private var failed = false
     @State private var openGroup: BrainGroup?
+    @State private var showImport = false
+    @AppStorage("atlas.brain.view") private var mode = "list"
 
     var body: some View {
         ZStack {
-            page
+            if mode == "map" { mapPage } else { page }
             if let g = openGroup {
                 BrainItemsPage(group: g, onClose: { openGroup = nil })
                     .transition(.move(edge: .trailing))
                     .zIndex(1)
             }
+            if showImport {
+                BrainImportView(onClose: { showImport = false })
+                    .transition(.move(edge: .trailing))
+                    .zIndex(2)
+            }
         }
+        .animation(.easeInOut(duration: 0.25), value: showImport)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(look.palette.ink2).accessibilityHidden(true)
+            TextField("Search what Atlas knows", text: $query)
+                .font(look.body)
+                .foregroundStyle(look.palette.ink)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 44)
+        .background(look.palette.surface2, in: RoundedRectangle(cornerRadius: look.radius, style: .continuous))
+    }
+
+    private var modeTabs: some View {
+        IndexTabs(["List", "Map"], selection: Binding(
+            get: { mode == "map" ? "Map" : "List" },
+            set: { mode = ($0 == "Map") ? "map" : "list" }
+        ))
+    }
+
+    /// The map fills the page, so it does not scroll.
+    private var mapPage: some View {
+        VStack(spacing: 12) {
+            PageTitle("Brain")
+            searchField
+            modeTabs
+            BrainMapView(query: query, onList: { mode = "list" }, onImport: { showImport = true })
+                .frame(maxHeight: .infinity)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 96)
+        .background(look.palette.page.ignoresSafeArea())
     }
 
     private var page: some View {
         AtlasPage(eyes: model.online ? .resting : .off) {
             PageTitle("Brain")
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(look.palette.ink2).accessibilityHidden(true)
-                TextField("Search what Atlas knows", text: $query)
-                    .font(look.body)
-                    .foregroundStyle(look.palette.ink)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-            }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .background(look.palette.surface2, in: RoundedRectangle(cornerRadius: look.radius, style: .continuous))
+            searchField
+            modeTabs
             content
         }
         .refreshable { await load() }
@@ -74,7 +108,10 @@ struct BrainView: View {
                 SkeletonBlock(height: 44)
             }
         } else if groups.isEmpty {
-            EmptyState("Atlas hasn't learned anything yet.")
+            VStack(spacing: 12) {
+                EmptyState("Atlas hasn't learned anything yet.")
+                PillButton("Bring in your history", style: .secondary) { showImport = true }
+            }
         } else {
             ForEach(groups, id: \.id) { g in
                 Button {
@@ -89,10 +126,9 @@ struct BrainView: View {
                 }
                 .buttonStyle(.plain)
             }
-            PillButton("See the map", style: .secondary) {
-                router.openWeb("brain")
+            PillButton("Bring in your history", style: .secondary) {
+                showImport = true
             }
-            .disabled(!model.online)
         }
     }
 

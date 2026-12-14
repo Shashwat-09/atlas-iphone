@@ -3,7 +3,7 @@ import Foundation
 /// Everything the phone knows about the laptop, rebuilt from the hello snapshot and the events after it.
 public struct AtlasState {
     public var version: String = ""
-    public var lookTheme: String = "notebook"
+    public var lookTheme: String = "quiet"
     public var lookMode: String = "system"
     public var soundsEnabled: Bool = true
     public var todos: [Todo] = []
@@ -21,12 +21,11 @@ public struct AtlasState {
 
     public init() {}
 
-    public static let themes: [String] = ["notebook", "halo", "native", "quiet"]
+    public static let themes: [String] = ["quiet"]
     public static let modes: [String] = ["system", "light", "dark"]
 
     static func theme(_ v: Any?) -> String {
-        if let s = v as? String, themes.contains(s) { return s }
-        return "notebook"
+        return "quiet"
     }
 
     static func mode(_ v: Any?) -> String {

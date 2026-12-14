@@ -48,14 +48,13 @@ struct AtlasProvider: TimelineProvider {
 }
 
 extension View {
-    /// The owner's theme and mode, as the app last wrote them.
+    /// Quiet, in the owner's mode, as the app last wrote them.
     func atlasWidgetLook(_ data: WidgetData) -> some View {
-        self.atlasLook(theme: ThemeId.from(data.theme), mode: ModeId.from(data.mode))
+        self.atlasLook(theme: .quiet, mode: ModeId.from(data.mode))
     }
 
-    /// The Dynamic Island is always black, so it always uses the dark look of the chosen theme.
+    /// The Dynamic Island is always black, so it always uses the dark Quiet look.
     func islandLook() -> some View {
-        let theme = ThemeId.from(WidgetData.load()?.theme)
-        return self.atlasLook(theme: theme, mode: ModeId.dark)
+        return self.atlasLook(theme: .quiet, mode: ModeId.dark)
     }
 }

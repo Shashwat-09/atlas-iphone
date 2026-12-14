@@ -72,12 +72,12 @@ struct TalkButton: View {
 
     private var fill: Color {
         if !enabled { return look.palette.surface2 }
-        return look.theme == .notebook ? look.palette.ink : look.palette.accent
+        return look.palette.accent
     }
 
     private var glyph: Color {
         if !enabled { return look.palette.ink2 }
-        return look.theme == .notebook ? look.palette.page : look.palette.onAccent
+        return look.palette.onAccent
     }
 
     var body: some View {

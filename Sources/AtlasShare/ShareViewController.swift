@@ -59,7 +59,7 @@ public final class ShareViewController: UIViewController {
     public override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .clear
-        let theme = ThemeId.from(SharedStore.defaults.string(forKey: "look.theme"))
+        let theme = ThemeId.quiet
         let mode = ModeId.from(SharedStore.defaults.string(forKey: "look.mode"))
         let root = ShareCard(model: card).atlasLook(theme: theme, mode: mode)
         let host = UIHostingController(rootView: root)

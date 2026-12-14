@@ -3,18 +3,18 @@ import Observation
 
 /// Pages pushed over the tabs.
 enum AtlasRoute: Hashable {
-    case save                     // over Home; Home stays lit
     case screen(control: Bool)    // the laptop's screen, full screen
     case settings
+    case agents                   // the Agents page
     case web(String)              // the laptop's phone page at /?tab=<query>
 }
 
 /// Where the app is. Screens call these methods; the shell (RootView) draws from `tab` and `path`.
-/// Route strings are the same as Android's: home, chat, chat.listen, brain, laptop, save, save.clip, screen,
-/// screen.control, settings, web:<query>. URL form: atlasapp://open?route=<route>&conv=<id>
+/// Route strings are the same as Android's: home, chat, chat.listen, save, brain, laptop, save.clip, screen,
+/// screen.control, settings, agents, web:<query>. URL form: atlasapp://open?route=<route>&conv=<id>
 @MainActor @Observable
 final class AppRouter {
-    /// "home", "chat", "brain" or "laptop".
+    /// "home", "chat", "save", "brain" or "laptop".
     var tab: String = "home"
     var path: [AtlasRoute] = []
     /// Read by ChatView: the conversation to open and whether to start listening. ChatView clears them once used.
@@ -28,10 +28,7 @@ final class AppRouter {
         path = []
     }
 
-    func openSave() {
-        tab = "home"
-        if path.last != .save { path = [.save] }
-    }
+    func openSave() { showTab("save") }
 
     func openWeb(_ query: String) { path.append(.web(query)) }
 
@@ -46,6 +43,10 @@ final class AppRouter {
 
     func openSettings() { path.append(.settings) }
 
+    func openAgents() {
+        if path.last != .agents { path.append(.agents) }
+    }
+
     func back() {
         if !path.isEmpty { path.removeLast() } else if tab != "home" { tab = "home" }
     }
@@ -53,7 +54,7 @@ final class AppRouter {
     /// Opens a route string (see above).
     func open(route: String, conv: String? = nil) {
         switch route {
-        case "home", "brain", "laptop": showTab(route)
+        case "home", "save", "brain", "laptop": showTab(route)
         case "chat": openChat(conv: conv)
         case "chat.listen": openChat(conv: conv, listen: true)
         case "save": openSave()
@@ -61,6 +62,7 @@ final class AppRouter {
         case "screen": showTab("laptop"); openScreen()
         case "screen.control": showTab("laptop"); openScreen(control: true)
         case "settings": openSettings()
+        case "agents": openAgents()
         default:
             if route.hasPrefix("web:") { openWeb(String(route.dropFirst(4))) } else { showTab("home") }
         }
