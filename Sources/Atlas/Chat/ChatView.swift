@@ -94,7 +94,7 @@ struct ChatView: View {
     private var topBar: some View {
         VStack(spacing: 4) {
             ZStack {
-                ChatPill(state: eyes, level: ctl.level, wide: ctl.phase == .listening, label: eyesWord)
+                ChatEyes(state: eyes, level: ctl.level, label: eyesWord)
                 HStack {
                     Button {
                         ctl.historyOpen = true

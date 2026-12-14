@@ -15,6 +15,7 @@ struct SaveDetailView: View {
     @State private var full: SaveFull?
     @State private var message: String?
     @State private var shareItem: SaveShareItem?
+    @State private var useOpen = false
 
     /// The newest copy of this save (the list may have changed it).
     private var current: SaveBrief {
@@ -26,7 +27,7 @@ struct SaveDetailView: View {
     }
 
     var body: some View {
-        AtlasPage(bottomInset: 40) {
+        AtlasPage {
             backButton
             if current.kind != "note" {
                 CoverView(brief: current, account: model.account)
@@ -64,6 +65,13 @@ struct SaveDetailView: View {
         }
         .sheet(item: $shareItem) { item in
             SaveActivitySheet(items: item.items)
+        }
+        .sheet(isPresented: $useOpen) {
+            UseInProjectSheet(title: current.title.isEmpty ? current.source : current.title,
+                              link: full?.url ?? "",
+                              summary: full?.summary ?? "") { sent in
+                message = sent
+            }
         }
     }
 
@@ -121,13 +129,17 @@ struct SaveDetailView: View {
     }
 
     private var buttons: some View {
-        HStack(spacing: 10) {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
             PillButton("Open") { openIt() }
                 .disabled(full == nil)
             PillButton(done ? "Not done" : "Done", style: .secondary) { toggleDone() }
                 .disabled(!model.online)
             PillButton("Share", style: .secondary) { shareIt() }
                 .disabled(full == nil)
+            }
+            PillButton("Use in a project", style: .outline) { useOpen = true }
+                .disabled(full == nil || !model.online)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

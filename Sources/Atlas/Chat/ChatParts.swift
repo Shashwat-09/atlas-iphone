@@ -3,31 +3,19 @@ import UIKit
 import AtlasKit
 import AtlasUI
 
-// MARK: - The pill with the eyes
+// MARK: - The eyes
 
-/// A black pill, like the Dynamic Island, with Atlas's eyes in it. It widens while listening.
-struct ChatPill: View {
+/// Atlas's eyes as plain dots on the page (no shape behind them, so it never looks like a second Dynamic Island).
+struct ChatEyes: View {
     let state: EyesState
     let level: Double
-    let wide: Bool
     let label: String
 
-    @Environment(\.look) private var look
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        // The pill is black in every theme, so the eyes use the dark colours.
-        let dark = Look.make(theme: look.theme, isDark: true)
-        ZStack {
-            Capsule().fill(Color.black)
-            AtlasEyes(state: state, size: 28, level: level)
-                .environment(\.look, dark)
-        }
-        .frame(width: wide ? 220 : 124, height: 44)
-        .overlay(Capsule().stroke(look.palette.line, lineWidth: 1))
-        .animation(reduceMotion ? nil : Animation.spring(response: 0.4, dampingFraction: 0.75), value: wide)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
+        AtlasEyes(state: state, size: 34, level: level)
+            .frame(height: 44)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
     }
 }
 
