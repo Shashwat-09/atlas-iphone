@@ -77,7 +77,7 @@ func withLaptopTimeout<T>(_ seconds: Double, _ operation: @escaping () async thr
 func laptopErrorLine(_ error: Error, fallback: String) -> String {
     if let e = error as? AtlasError {
         switch e {
-        case .notConnected: return "Your laptop is away. Try again when it is back."
+        case .notConnected: return "Needs your laptop. It is off right now."
         case .timeout: return "Atlas took too long to answer. Try again."
         case .laptop(let m): return m.isEmpty ? fallback : m
         default: return fallback

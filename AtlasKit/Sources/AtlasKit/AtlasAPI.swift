@@ -24,9 +24,14 @@ public enum AtlasAPI {
     // MARK: Home
 
     public static func today(_ link: PhoneLink) async throws -> Today {
-        let r = try await call(link, "phone.today")
+        let r = try await todayRaw(link)
         guard let t = Today(json: r) else { throw AtlasError.badReply }
         return t
+    }
+
+    /// The laptop's own JSON for Home's today (the phone keeps it to show while the laptop is off).
+    public static func todayRaw(_ link: PhoneLink) async throws -> [String: Any] {
+        return try await call(link, "phone.today")
     }
 
     public static func todoSet(_ link: PhoneLink, id: Int, done: Bool? = nil, text: String? = nil) async throws {
@@ -90,6 +95,12 @@ public enum AtlasAPI {
 
     public static func saveList(_ link: PhoneLink, q: String? = nil, collection: String? = nil, kind: String? = nil,
                                 topic: String? = nil, view: String? = nil, limit: Int? = nil) async throws -> SaveList {
+        return SaveList(json: try await saveListRaw(link, q: q, collection: collection, kind: kind, topic: topic, view: view, limit: limit))
+    }
+
+    /// The laptop's own JSON for the Save list (kept on the phone for when the laptop is off).
+    public static func saveListRaw(_ link: PhoneLink, q: String? = nil, collection: String? = nil, kind: String? = nil,
+                                   topic: String? = nil, view: String? = nil, limit: Int? = nil) async throws -> [String: Any] {
         var p: [String: Any] = [:]
         if let v = q, !v.isEmpty { p["q"] = v }
         if let v = collection { p["collection"] = v }
@@ -97,7 +108,7 @@ public enum AtlasAPI {
         if let v = topic { p["topic"] = v }
         if let v = view { p["view"] = v }
         if let v = limit { p["limit"] = min(v, 500) }
-        return SaveList(json: try await call(link, "save.list", p))
+        return try await call(link, "save.list", p)
     }
 
     public static func saveGet(_ link: PhoneLink, id: Int) async throws -> SaveFull {
@@ -188,8 +199,18 @@ public enum AtlasAPI {
     // MARK: Brain
 
     public static func brain(_ link: PhoneLink) async throws -> [BrainGroup] {
-        let r = try await call(link, "phone.brain")
+        let r = try await brainRaw(link)
         return JSON.dicts(r["groups"]).compactMap { BrainGroup(json: $0) }
+    }
+
+    /// The laptop's own JSON for the Brain list (kept on the phone for when the laptop is off).
+    public static func brainRaw(_ link: PhoneLink) async throws -> [String: Any] {
+        return try await call(link, "phone.brain")
+    }
+
+    /// The laptop's own JSON for one Brain group's things.
+    public static func brainItemsRaw(_ link: PhoneLink, group: String) async throws -> [String: Any] {
+        return try await call(link, "phone.brain.items", ["group": group])
     }
 
     public static func brainItems(_ link: PhoneLink, group: String, q: String? = nil) async throws -> [BrainItem] {

@@ -39,7 +39,8 @@ public enum Office3D {
     public static let wallHeight = 2.3
     /// The two walls that face the viewer are cut low, like a dollhouse.
     public static let lowHeight = 0.9
-    public static let wallThickness = 0.12
+    /// Outer walls are thicker, as build.ts addWall.
+    public static func thickness(of w: Wall) -> Double { w.outer ? 0.3 : 0.14 }
 
     public struct Wall: Equatable {
         public let ax: Double, az: Double, bx: Double, bz: Double
@@ -47,6 +48,10 @@ public enum Office3D {
         public let h: Double
         public let glass: Bool
         public let outer: Bool
+
+        /// The wall's direction as build.ts: atan2(dz, dx).
+        public var angle: Double { atan2(bz - az, bx - ax) }
+        public var length: Double { ((bx - ax) * (bx - ax) + (bz - az) * (bz - az)).squareRoot() }
 
         public static func == (l: Wall, r: Wall) -> Bool {
             l.ax == r.ax && l.az == r.az && l.bx == r.bx && l.bz == r.bz && l.h == r.h
@@ -88,6 +93,8 @@ public enum Office3D {
         public let alongX: Bool
         public let h: Double
         public let glass: Bool
+        /// Distances along the wall from a where this stretch starts and ends.
+        public let from: Double, to: Double
     }
 
     public static func pieces(of w: Wall) -> [WallPiece] {
@@ -104,8 +111,26 @@ public enum Office3D {
         return runs.map { r in
             let mid = (r.0 + r.1) / 2
             return WallPiece(cx: w.ax + dx / len * mid, cz: w.az + dz / len * mid, length: r.1 - r.0,
-                             alongX: abs(dx) >= abs(dz), h: w.h, glass: w.glass)
+                             alongX: abs(dx) >= abs(dz), h: w.h, glass: w.glass, from: r.0, to: r.1)
         }
+    }
+
+    /// Window centres on a tall outer wall's inside face (build.ts: every 3 m from 1.4 m into each stretch).
+    public static func windows(of w: Wall) -> [(x: Double, z: Double, angle: Double)] {
+        guard w.outer && w.h > 1 else { return [] }
+        let ang = w.angle
+        let t = thickness(of: w)
+        let off = t / 2 + 0.01
+        var out: [(x: Double, z: Double, angle: Double)] = []
+        for p in pieces(of: w) {
+            var d = p.from + 1.4
+            while d < p.to - 1 {
+                let wx = w.ax + cos(ang) * d, wz = w.az + sin(ang) * d
+                if ang == 0 { out.append((x: wx, z: wz + off, angle: ang)) } else { out.append((x: wx + off, z: wz, angle: ang)) }
+                d += 3
+            }
+        }
+        return out
     }
 
     // MARK: desks
@@ -167,6 +192,10 @@ public enum Office3D {
         return h
     }
 
+    /// Atlas, the host: a navy jacket, and a soft ring over its head in Atlas's colour (look.ts ATLAS_LOOK).
+    public static let atlasLook = Look(skin: "#c98f63", hair: "#1a1310", shirt: "#26305e", pants: "#1b2140", style: 0)
+    public static let atlasRingHex = "#8b9cff"
+
     /// The same agent always wears the same colours (look.ts lookFor).
     public static func lookFor(_ id: String) -> Look {
         let h = Int(hash(id))
@@ -175,7 +204,7 @@ public enum Office3D {
                     style: (h >> 19) % 4)
     }
 
-    public enum Pose: String, Equatable { case stand, sit, type, doze, wait }
+    public enum Pose: String, Equatable { case stand, walk, sit, type, doze, wait, coffee, play, host }
 
     /// What a desk's person does, by state.
     public static func pose(for state: OfficeDeskState) -> Pose {
@@ -200,13 +229,18 @@ public enum Office3D {
     public static func angles(_ p: Pose, time: Double, phase: Double, seat: Double, still: Bool) -> PoseAngles {
         let tt = still ? 0 : time + phase
         var a = PoseAngles()
-        let sits = p != .stand
+        let sits = p == .sit || p == .type || p == .doze || p == .wait
         a.bodyY = sits ? seat - hip + 0.02 : 0
         if sits {
             a.legLx = -1.42; a.legRx = -1.42
             a.legLz = 0.05; a.legRz = -0.05
         }
         switch p {
+        case .walk:
+            let s = sin(tt * 9)
+            a.legLx = s * 0.6; a.legRx = -s * 0.6
+            a.armLx = -s * 0.5; a.armRx = s * 0.5
+            a.bodyY = abs(cos(tt * 9)) * 0.04
         case .type:
             a.armLx = -1.25 + sin(tt * 13) * 0.07
             a.armRx = -1.25 + sin(tt * 13 + 2) * 0.07
@@ -228,6 +262,23 @@ public enum Office3D {
             a.armLx = -0.55; a.armRx = -0.55
             a.headY = sin(tt * 0.35) * 0.35
             a.torsoX = -0.06
+        case .coffee:
+            let sip = max(0, sin(tt * 0.6) * 1.6 - 0.6)
+            a.armRx = -0.9 - min(1, sip) * 1.1
+            a.armRz = 0.25
+            a.headX = -min(1, sip) * 0.15
+            a.torsoY = sin(tt * 1.6) * 0.008
+        case .play:
+            a.torsoX = 0.3
+            a.armLx = -1.1 + sin(tt * 2.2) * 0.12
+            a.armRx = -1.1 - sin(tt * 2.2) * 0.12
+            a.headX = -0.25
+        case .host:
+            a.armLz = 0.12
+            a.armRx = -0.4 + sin(tt * 0.8) * 0.25
+            a.armRz = -0.2
+            a.headY = sin(tt * 0.3) * 0.4
+            a.torsoY = sin(tt * 1.6) * 0.008
         case .stand:
             a.torsoY = sin(tt * 1.6) * 0.008
             a.armLz = 0.06; a.armRz = -0.06
@@ -286,10 +337,17 @@ public enum Office3D {
             : Sky(background: "#cfdbe3", ambient: "#ffffff", ambientIntensity: 850, sun: "#fff1dc", sunIntensity: 1100, ground: "#7fa26a")
     }
 
+    /// Window glass: dark blue at night, sky by day (build.ts windows, engine applyTheme).
+    public static func windowHex(dark: Bool) -> String { dark ? "#1d2846" : "#a9cbe6" }
+    /// Trees: the web's foliage colours.
+    public static func foliageHex(dark: Bool) -> String { dark ? "#1d4529" : "#3f7a45" }
+
     // MARK: camera
 
-    /// The camera orbits a point. Its limits are the web's (maxPolar 1.32, minPolar 0.2) with a zoom range
-    /// around the distance that fits the room.
+    /// The camera orbits a point. It opens as the desktop's Overview does: the whole building, seen from the front
+    /// right (azimuth 0.5), higher up on a tall narrow screen (polar 0.58) than on a wide one (0.84). Limits are the
+    /// web's polar range (0.2 to 1.32), a turn that keeps the low walls towards the viewer, and a zoom around the
+    /// distance that fits the building.
     public struct Orbit: Equatable {
         public static let fov = 32.0
         public static let minPolar = 0.2
@@ -302,9 +360,9 @@ public enum Office3D {
         public var distance: Double
         public var fit: Double
 
-        /// The room's working area: the back rooms, where the desks are.
-        public static let target = (x: 0.0, y: 0.0, z: -5.0)
-        static let halfW = 18.5, halfD = 7.0, height = 2.3
+        /// engine.ts preset("overview"): the box (-18.5,0,-12.5) to (19.5,2.3,12.5), looked at from its centre at floor level.
+        public static let box = (x0: -18.5, x1: 19.5, y0: 0.0, y1: 2.3, z0: -12.5, z1: 12.5)
+        public static let target = (x: 0.5, y: 0.0, z: 0.0)
 
         public init(aspect: Double) {
             let narrow = aspect < 1
@@ -314,15 +372,40 @@ public enum Office3D {
             distance = fit
         }
 
-        /// The distance at which the working area just fits the view.
-        public static func fitDistance(azimuth: Double, polar: Double, aspect: Double) -> Double {
+        /// True when every corner of the building is inside the view, as engine.ts does by projecting them.
+        static func fits(distance d: Double, azimuth: Double, polar: Double, aspect: Double) -> Bool {
+            let dir = (x: sin(polar) * sin(azimuth), y: cos(polar), z: sin(polar) * cos(azimuth))
+            let cam = (x: target.x + dir.x * d, y: target.y + dir.y * d, z: target.z + dir.z * d)
+            // forward looks at the target, right = forward x up, up2 = right x forward
+            let f = (x: -dir.x, y: -dir.y, z: -dir.z)
+            var r = (x: -f.z, y: 0.0, z: f.x)
+            let rl = (r.x * r.x + r.z * r.z).squareRoot()
+            guard rl > 1e-9 else { return false }
+            r = (x: r.x / rl, y: 0, z: r.z / rl)
+            let u = (x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x)
             let t = tan(fov * Double.pi / 180 / 2)
-            let w = abs(halfW * cos(azimuth)) + abs(halfD * sin(azimuth))
-            let v = (abs(halfW * sin(azimuth)) + abs(halfD * cos(azimuth))) * cos(polar) + height * sin(polar)
             let narrow = aspect < 1
-            // On a narrow screen the far ends may crop a little, so people stay readable.
-            let wNeed = w / (t * max(aspect, 0.2)) * (narrow ? 0.62 : 1.0)
-            return max(v / t, wNeed) * 1.05
+            let marginY = 1.0
+            let marginX = narrow ? 1.16 : 1.0
+            for x in [box.x0, box.x1] { for y in [box.y0, box.y1] { for z in [box.z0, box.z1] {
+                let v = (x: x - cam.x, y: y - cam.y, z: z - cam.z)
+                let depth = v.x * f.x + v.y * f.y + v.z * f.z
+                guard depth > 0.1 else { return false }
+                let px = (v.x * r.x + v.y * r.y + v.z * r.z) / depth / (t * max(aspect, 0.05))
+                let py = (v.x * u.x + v.y * u.y + v.z * u.z) / depth / t
+                if abs(px) > marginX || abs(py) > marginY { return false }
+            } } }
+            return true
+        }
+
+        /// The distance at which the whole building just fits the view (a binary search, as the web's).
+        public static func fitDistance(azimuth: Double, polar: Double, aspect: Double) -> Double {
+            var lo = 3.0, hi = 260.0
+            for _ in 0..<24 {
+                let d = (lo + hi) / 2
+                if fits(distance: d, azimuth: azimuth, polar: polar, aspect: aspect) { hi = d } else { lo = d }
+            }
+            return hi
         }
 
         public mutating func clamp() {

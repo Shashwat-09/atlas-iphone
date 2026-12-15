@@ -35,14 +35,22 @@ final class HomeController {
 
     // MARK: Loading
 
+    /// While the laptop is off: today as the laptop last sent it, so Calendar still shows.
+    func restore(model: AtlasModel) {
+        guard today == nil, let raw = model.cached("today"), let t = Today(json: raw) else { return }
+        today = t
+    }
+
     func reload(model: AtlasModel, pull: Bool = false) async {
         guard model.online, let link = try? model.requireLink() else { return }
         if loading { return }
         loading = true
         if pull { refreshing = true }
         do {
-            let t = try await withLaptopTimeout(20) { try await AtlasAPI.today(link) }
+            let raw = try await withLaptopTimeout(20) { try await AtlasAPI.todayRaw(link) }
+            guard let t = Today(json: raw) else { throw AtlasError.badReply }
             today = t
+            model.remember("today", raw)
             loadFailed = false
         } catch {
             loadFailed = true

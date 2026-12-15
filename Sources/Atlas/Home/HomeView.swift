@@ -73,7 +73,6 @@ struct HomeView: View {
     var body: some View {
         AtlasPage(eyes: eyesState) {
             header
-            if !model.online { offlineLine }
             needsSection
             todoSection
             calendarSection
@@ -85,6 +84,7 @@ struct HomeView: View {
         .overlay(alignment: .bottom) { statusOverlay }
         .refreshable { await ctl.reload(model: model, pull: true) }
         .task(id: model.online && router.tab == "home") {
+            ctl.restore(model: model)
             // Load now, then again every 60 seconds while the laptop is reachable and Home is the tab on screen
             // (RootView keeps hidden tabs alive, so this task is not cancelled by a tab switch on its own).
             guard model.online, router.tab == "home" else { return }
@@ -136,17 +136,6 @@ struct HomeView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Settings")
         }
-    }
-
-    private var offlineLine: some View {
-        var line = "Your laptop is away. Showing what Atlas last knew."
-        if let t = model.lastSeen {
-            line += " Last seen \(t.formatted(date: .omitted, time: .shortened))."
-        }
-        return Text(line)
-            .font(look.caption)
-            .foregroundStyle(look.palette.ink2)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var statusOverlay: some View {

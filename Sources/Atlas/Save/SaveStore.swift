@@ -20,13 +20,15 @@ final class SaveStore {
         do {
             link = try model.requireLink()
         } catch {
-            failed = !loaded
+            showSaved(model: model, query: query)
             return false
         }
         loading = true
         defer { loading = false }
         do {
-            let list = try await AtlasAPI.saveList(link, q: query.isEmpty ? nil : query, limit: 500)
+            let raw = try await AtlasAPI.saveListRaw(link, q: query.isEmpty ? nil : query, limit: 500)
+            let list = SaveList(json: raw)
+            if query.isEmpty { model.remember("save", raw) }
             let grew = loaded && query.isEmpty && list.total > total
             items = list.items
             collections = list.collections
@@ -38,6 +40,28 @@ final class SaveStore {
             if !loaded { failed = true }
             return false
         }
+    }
+
+    /// The laptop is off: the list as it was last saved (covers may be missing). A search looks through that list.
+    private func showSaved(model: AtlasModel, query: String) {
+        guard let raw = model.cached("save") else {
+            failed = !loaded
+            return
+        }
+        let list = SaveList(json: raw)
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        if q.isEmpty {
+            items = list.items
+            collections = list.collections
+            total = list.total
+        } else {
+            items = list.items.filter {
+                $0.title.lowercased().contains(q) || $0.line.lowercased().contains(q)
+                    || $0.note.lowercased().contains(q) || $0.tags.contains { $0.lowercased().contains(q) }
+            }
+        }
+        loaded = true
+        failed = false
     }
 
     func brief(_ id: Int) -> SaveBrief? {

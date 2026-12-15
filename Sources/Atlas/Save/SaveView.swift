@@ -112,7 +112,8 @@ struct SaveView: View {
             Image(systemName: "link")
                 .foregroundStyle(look.palette.ink2)
                 .accessibilityHidden(true)
-            TextField("Paste a reel or link to save", text: $linkText)
+            TextField(model.online ? "Paste a reel or link to save" : "Saving a link needs your laptop", text: $linkText)
+                .disabled(!model.online)
                 .font(look.body)
                 .foregroundStyle(look.palette.ink)
                 .textInputAutocapitalization(.never)
@@ -143,6 +144,10 @@ struct SaveView: View {
     private func addLink() {
         let text = linkText.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty || adding { return }
+        if !model.online {
+            message = "Needs your laptop. Saving a link works when it is on."
+            return
+        }
         let lower = text.lowercased()
         let isLink = (lower.hasPrefix("http://") || lower.hasPrefix("https://"))
             && text.rangeOfCharacter(from: .whitespacesAndNewlines) == nil
@@ -175,10 +180,7 @@ struct SaveView: View {
     private var content: some View {
         if !store.loaded && store.failed {
             VStack(spacing: 12) {
-                EmptyState("Can't reach your laptop, so there is nothing to show yet.", eyes: .off)
-                PillButton("Try Again", style: .secondary) {
-                    Task { await reload() }
-                }
+                EmptyState("Nothing saved on this phone yet. Your saves show here once the laptop has been on.", eyes: .off)
             }
         } else if !store.loaded {
             skeletons

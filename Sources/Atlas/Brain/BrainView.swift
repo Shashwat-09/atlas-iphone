@@ -18,7 +18,7 @@ struct BrainView: View {
 
     var body: some View {
         ZStack {
-            if mode == "map" { mapPage } else { page }
+            if mode == "map" && model.online { mapPage } else { page }
             if let g = openGroup {
                 BrainItemsPage(group: g, onClose: { openGroup = nil })
                     .transition(.move(edge: .trailing))
@@ -49,7 +49,7 @@ struct BrainView: View {
 
     private var modeTabs: some View {
         IndexTabs(["List", "Map"], selection: Binding(
-            get: { mode == "map" ? "Map" : "List" },
+            get: { (mode == "map" && model.online) ? "Map" : "List" },
             set: { mode = ($0 == "Map") ? "map" : "list" }
         ))
     }
@@ -89,7 +89,9 @@ struct BrainView: View {
     @ViewBuilder
     private var content: some View {
         if !query.isEmpty {
-            if found.isEmpty {
+            if !model.online {
+                EmptyState("Search needs your laptop.", eyes: .off)
+            } else if found.isEmpty {
                 EmptyState(loaded ? "Nothing matches that." : "Searching")
             } else {
                 ForEach(Array(found.enumerated()), id: \.offset) { pair in
@@ -98,8 +100,12 @@ struct BrainView: View {
             }
         } else if failed && !loaded {
             VStack(spacing: 12) {
-                EmptyState(model.online ? "That didn't load." : "Can't reach your laptop, so there is nothing to show yet.", eyes: .off)
-                PillButton("Try Again", style: .secondary) { Task { await load() } }
+                if model.online {
+                    EmptyState("That didn't load.", eyes: .off)
+                    PillButton("Try Again", style: .secondary) { Task { await load() } }
+                } else {
+                    EmptyState("Nothing saved on this phone yet. Brain shows here once the laptop has been on.", eyes: .off)
+                }
             }
         } else if !loaded {
             VStack(spacing: 10) {
@@ -111,6 +117,7 @@ struct BrainView: View {
             VStack(spacing: 12) {
                 EmptyState("Atlas hasn't learned anything yet.")
                 PillButton("Bring in your history", style: .secondary) { showImport = true }
+                    .disabled(!model.online)
             }
         } else {
             ForEach(groups, id: \.id) { g in
@@ -129,17 +136,26 @@ struct BrainView: View {
             PillButton("Bring in your history", style: .secondary) {
                 showImport = true
             }
+            .disabled(!model.online)
         }
     }
 
     private func load() async {
         guard let link = try? model.requireLink() else {
-            failed = true
+            if query.isEmpty, let raw = model.cached("brain") {
+                groups = JSON.dicts(raw["groups"]).compactMap { BrainGroup(json: $0) }
+                loaded = true
+                failed = false
+            } else if !loaded {
+                failed = true
+            }
             return
         }
         do {
             if query.isEmpty {
-                groups = try await AtlasAPI.brain(link)
+                let raw = try await AtlasAPI.brainRaw(link)
+                groups = JSON.dicts(raw["groups"]).compactMap { BrainGroup(json: $0) }
+                model.remember("brain", raw)
             } else {
                 found = try await AtlasAPI.brainSearch(link, q: query)
             }
@@ -175,7 +191,7 @@ struct BrainItemsPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             PageTitle(group.name)
             if failed && !loaded {
-                EmptyState("Can't reach your laptop.", eyes: .off)
+                EmptyState("Nothing saved for this group yet. It shows here once the laptop has been on.", eyes: .off)
             } else if !loaded {
                 SkeletonBlock(height: 44)
             } else if items.isEmpty {
@@ -188,12 +204,21 @@ struct BrainItemsPage: View {
         }
         .background(look.palette.page.ignoresSafeArea())
         .task(id: model.online) {
+            let section = "brain.items.\(group.id)"
             guard let link = try? model.requireLink() else {
-                failed = true
+                if let raw = model.cached(section) {
+                    items = JSON.dicts(raw["items"]).compactMap { BrainItem(json: $0) }
+                    loaded = true
+                    failed = false
+                } else if !loaded {
+                    failed = true
+                }
                 return
             }
             do {
-                items = try await AtlasAPI.brainItems(link, group: group.id)
+                let raw = try await AtlasAPI.brainItemsRaw(link, group: group.id)
+                items = JSON.dicts(raw["items"]).compactMap { BrainItem(json: $0) }
+                model.remember(section, raw)
                 loaded = true
                 failed = false
             } catch {

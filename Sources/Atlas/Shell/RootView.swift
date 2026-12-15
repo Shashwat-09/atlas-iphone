@@ -78,6 +78,9 @@ struct RootView: View {
                     }
                 }
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if model.showingSaved { SavedDataLine(text: model.savedLine) }
+            }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: AtlasRoute.self) { route in destination(route) }
         }
@@ -180,5 +183,26 @@ struct RootView: View {
                 }
             }
         }
+    }
+}
+
+/// The small line at the top of every tab while the laptop is off.
+struct SavedDataLine: View {
+    let text: String
+    @Environment(\.look) private var look
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "moon.zzz").accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .font(look.caption)
+        .foregroundStyle(look.palette.ink2)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(look.palette.page)
+        .accessibilityElement(children: .combine)
     }
 }

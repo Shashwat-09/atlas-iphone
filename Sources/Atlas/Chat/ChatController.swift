@@ -15,7 +15,7 @@ final class ChatController {
     /// What the round button does right now.
     enum TalkMode { case talk, stopListening, send, stopAnswer, busy, offline }
 
-    static let offlineLine = "Your laptop is away. Showing what Atlas last knew."
+    static let offlineLine = "Needs your laptop. Chat works when it is on."
     static let micWhy = "Atlas uses the microphone only while you talk, to turn your voice into words."
     static let micRefused = "Atlas can't hear you without the microphone. You can still type."
     static let speakKey = "chat.speak"

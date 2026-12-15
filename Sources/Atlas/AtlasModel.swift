@@ -12,15 +12,37 @@ final class AtlasModel {
     private(set) var state = AtlasState()
     private(set) var linkState: LinkState = .offline
     private(set) var lastSeen: Date?
+    /// What the laptop last said, kept on the phone: shown while the laptop is off.
+    private(set) var cache = OfflineCache()
 
     var signedIn: Bool { account != nil }
     var online: Bool { linkState == .online }
 
     @ObservationIgnored private var listeners: [UUID: AsyncStream<AtlasEvent>.Continuation] = [:]
 
+    /// True while signed in and the laptop cannot be reached: the tabs show what was saved.
+    var showingSaved: Bool { signedIn && linkState == .offline }
+
+    /// "Laptop is off — showing what was saved at 3:42 PM".
+    var savedLine: String { OfflineCache.savedLine(savedAt: cache.savedAt ?? lastSeen) }
+
     init() {
         account = SharedStore.loadAccount()
+        if account != nil {
+            cache = OfflineStore.load()
+            if let home = cache.data("home") { state = AtlasState.fromSnapshot(home) }
+        }
     }
+
+    /// Keeps one piece of what the laptop said (a section name and the laptop's JSON), after a good load.
+    func remember(_ section: String, _ data: [String: Any]) {
+        guard signedIn else { return }
+        cache.set(section, data)
+        OfflineStore.save(cache)
+    }
+
+    /// The saved piece, or nil.
+    func cached(_ section: String) -> [String: Any]? { cache.data(section) }
 
     /// Starts the /api/ws link with a signed-in account (after sign-in, or at launch when one is saved).
     func start(account: LaptopAccount) {
@@ -54,6 +76,8 @@ final class AtlasModel {
         if signedOut {
             account = nil
             state = AtlasState()
+            cache = OfflineCache()
+            OfflineStore.clear()
             SharedStore.clearAccount()
         }
     }
@@ -110,8 +134,20 @@ final class AtlasModel {
     private func receive(_ e: AtlasEvent) {
         lastSeen = Date()
         state = state.reducing(e)
+        keepHome(e)
         shareLook()
         for c in listeners.values { c.yield(e) }
+    }
+
+    /// The Home lists are saved on the first snapshot and after each change to them.
+    private func keepHome(_ e: AtlasEvent) {
+        if e.type == "hello" {
+            cache.set("home", OfflineCache.homeSnapshot(e.payload))
+            OfflineStore.save(cache)
+        } else if e.type == "notes.state", let saved = cache.data("home") {
+            cache.set("home", OfflineCache.home(saved, after: e))
+            OfflineStore.save(cache)
+        }
     }
 
     /// The Share extension and widgets draw in the same theme: keep it in the App Group.
