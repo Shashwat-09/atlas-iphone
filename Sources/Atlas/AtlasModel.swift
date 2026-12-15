@@ -23,7 +23,7 @@ final class AtlasModel {
     /// True while signed in and the laptop cannot be reached: the tabs show what was saved.
     var showingSaved: Bool { signedIn && linkState == .offline }
 
-    /// "Laptop is off — showing what was saved at 3:42 PM".
+    /// "Laptop is off â€” showing what was saved at 3:42 PM".
     var savedLine: String { OfflineCache.savedLine(savedAt: cache.savedAt ?? lastSeen) }
 
     init() {
