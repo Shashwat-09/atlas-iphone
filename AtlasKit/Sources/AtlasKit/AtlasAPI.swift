@@ -225,6 +225,21 @@ public enum AtlasAPI {
         return JSON.dicts(r["items"]).compactMap { BrainItem(json: $0) }
     }
 
+    /// What Atlas saved from chats, newest first.
+    public static func learned(_ link: PhoneLink) async throws -> [LearnedItem] {
+        return LearnedItem.list(try await learnedRaw(link))
+    }
+
+    /// The laptop's own JSON for Learned (kept on the phone for when the laptop is off).
+    public static func learnedRaw(_ link: PhoneLink) async throws -> [String: Any] {
+        return try await call(link, "phone.brain.learned")
+    }
+
+    /// Deletes one learned item; Atlas won't learn it again. Throws the laptop's words on an error.
+    public static func deleteLearned(_ link: PhoneLink, text: String) async throws {
+        try okOrThrow(try await call(link, "phone.brain.learned.delete", ["text": text]))
+    }
+
     /// The brain map as the laptop sent it (nodes, edges, kinds, now, empty).
     public static func brainMap(_ link: PhoneLink) async throws -> [String: Any] {
         return try await call(link, "phone.brain.map")

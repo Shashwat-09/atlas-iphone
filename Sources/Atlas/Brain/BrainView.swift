@@ -14,6 +14,9 @@ struct BrainView: View {
     @State private var failed = false
     @State private var openGroup: BrainGroup?
     @State private var showImport = false
+    @State private var learned: [LearnedItem] = []
+    @State private var pendingDelete: LearnedItem?
+    @State private var learnedError: String?
     @AppStorage("atlas.brain.view") private var mode = "list"
 
     var body: some View {
@@ -74,7 +77,18 @@ struct BrainView: View {
             PageTitle("Brain")
             searchField
             modeTabs
+            if query.isEmpty { learnedSection }
             content
+        }
+        .confirmationDialog("Delete this? Atlas won't learn it again.",
+                            isPresented: Binding(get: { pendingDelete != nil },
+                                                 set: { if !$0 { pendingDelete = nil } }),
+                            titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                if let item = pendingDelete { Task { await deleteLearned(item) } }
+                pendingDelete = nil
+            }
+            Button("Cancel", role: .cancel) { pendingDelete = nil }
         }
         .refreshable { await load() }
         .task(id: "\(query)|\(model.online)") {
@@ -83,6 +97,70 @@ struct BrainView: View {
                 if Task.isCancelled { return }
             }
             await load()
+        }
+    }
+
+    /// What Atlas saved from chats: today first, then the rest of the week. Nothing shows when it is empty.
+    @ViewBuilder
+    private var learnedSection: some View {
+        let lg = LearnedGroups(learned)
+        if !lg.isEmpty {
+            if !lg.today.isEmpty {
+                SectionLabel("Learned today")
+                ForEach(Array(lg.today.enumerated()), id: \.offset) { pair in
+                    learnedRow(pair.element)
+                }
+            }
+            if !lg.earlier.isEmpty {
+                SectionLabel("Earlier this week")
+                ForEach(Array(lg.earlier.enumerated()), id: \.offset) { pair in
+                    learnedRow(pair.element)
+                }
+            }
+            if let e = learnedError {
+                Text(e)
+                    .font(look.caption)
+                    .foregroundStyle(look.palette.ink2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if !model.online {
+                Text("Needs your laptop")
+                    .font(look.caption)
+                    .foregroundStyle(look.palette.ink2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func learnedRow(_ item: LearnedItem) -> some View {
+        AtlasRow(item.text, detail: item.caption) {
+            Button("Delete") {
+                learnedError = nil
+                pendingDelete = item
+            }
+            .font(look.caption)
+            .foregroundStyle(model.online ? look.palette.accent : look.palette.ink2)
+            .frame(minWidth: 44, minHeight: 44)
+            .disabled(!model.online)
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func deleteLearned(_ item: LearnedItem) async {
+        guard let link = try? model.requireLink() else {
+            learnedError = "Needs your laptop"
+            return
+        }
+        do {
+            try await AtlasAPI.deleteLearned(link, text: item.text)
+            learned.removeAll { $0.text == item.text }
+            learnedError = nil
+            // Keep the saved copy in step so offline shows the same list.
+            model.remember("brain.learned", ["items": learned.map { l -> [String: Any] in
+                ["text": l.text, "kind": l.kind, "label": l.label, "at": l.at, "today": l.today]
+            }])
+        } catch {
+            learnedError = error.localizedDescription
         }
     }
 
@@ -142,6 +220,9 @@ struct BrainView: View {
 
     private func load() async {
         guard let link = try? model.requireLink() else {
+            if query.isEmpty, let lraw = model.cached("brain.learned") {
+                learned = LearnedItem.list(lraw)
+            }
             if query.isEmpty, let raw = model.cached("brain") {
                 groups = JSON.dicts(raw["groups"]).compactMap { BrainGroup(json: $0) }
                 loaded = true
@@ -156,6 +237,10 @@ struct BrainView: View {
                 let raw = try await AtlasAPI.brainRaw(link)
                 groups = JSON.dicts(raw["groups"]).compactMap { BrainGroup(json: $0) }
                 model.remember("brain", raw)
+                if let lraw = try? await AtlasAPI.learnedRaw(link) {
+                    learned = LearnedItem.list(lraw)
+                    model.remember("brain.learned", lraw)
+                }
             } else {
                 found = try await AtlasAPI.brainSearch(link, q: query)
             }
