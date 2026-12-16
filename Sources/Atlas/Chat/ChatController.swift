@@ -16,6 +16,7 @@ final class ChatController {
     enum TalkMode { case talk, stopListening, send, stopAnswer, busy, offline }
 
     static let offlineLine = "Needs your laptop. Chat works when it is on."
+    static let offlineAPILine = "Laptop is off. Typed questions are answered with the Claude API."
     static let micWhy = "Atlas uses the microphone only while you talk, to turn your voice into words."
     static let micRefused = "Atlas can't hear you without the microphone. You can still type."
     static let speakKey = "chat.speak"
@@ -54,6 +55,9 @@ final class ChatController {
     @ObservationIgnored private var historyGen = 0
     /// True while the Chat tab is on screen. Answers are only read out loud then.
     @ObservationIgnored private var visible = false
+    /// The answer being written by the Claude API while the laptop is off, and its turn's key.
+    @ObservationIgnored private var offlineTask: Task<Void, Never>?
+    @ObservationIgnored private var offlineKey: String?
 
     private init() {
         if let saved = UserDefaults.standard.object(forKey: ChatController.speakKey) as? Bool {
@@ -75,11 +79,20 @@ final class ChatController {
 
     var online: Bool { return model?.online ?? false }
 
+    /// The laptop can't be reached but typed questions can be answered with the Claude API.
+    var answersOffline: Bool { return model != nil && !online && OfflineAnswers.shared.canAnswer }
+
+    /// The line over the composer while the laptop can't be reached.
+    var offlineHint: String { return answersOffline ? ChatController.offlineAPILine : ChatController.offlineLine }
+
     var talkMode: TalkMode {
         if phase == .listening { return .stopListening }
         if live != nil { return .stopAnswer }
         if phase == .transcribing { return .busy }
-        if !online { return .offline }
+        if !online {
+            let typed = !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return answersOffline && typed ? .send : .offline
+        }
         if !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .send }
         return .talk
     }
@@ -244,8 +257,16 @@ final class ChatController {
     func send(_ raw: String, spoken: Bool) {
         let q = ChatTurns.clean(raw)
         if q.isEmpty { return }
-        guard let model = model, model.online else {
+        guard let model = model else {
             status = ChatController.offlineLine
+            return
+        }
+        if !model.online {
+            if OfflineAnswers.shared.canAnswer {
+                sendOffline(q, model: model)
+            } else {
+                status = ChatController.offlineLine
+            }
             return
         }
         if live != nil { return }
@@ -286,8 +307,82 @@ final class ChatController {
         status = line
     }
 
+    // MARK: Answering while the laptop is off
+
+    private func sendOffline(_ q: String, model: AtlasModel) {
+        if live != nil { return }
+        let answers = OfflineAnswers.shared
+        if answers.capReached() {
+            status = OfflineClaude.capLine
+            return
+        }
+        stopSpeaking()
+        let history = turns.map { (user: $0.question, atlas: $0.answer) }
+        let key = "o" + UUID().uuidString
+        turns.append(Turn(key: key, question: q, streaming: true, time: Date().timeIntervalSince1970))
+        input = ""
+        happy = false
+        spokenQuestion = false
+        live = ChatLive()
+        offlineKey = key
+        let cache = model.cache
+        offlineTask = Task { [weak self] in
+            do {
+                _ = try await answers.answer(question: q, history: history, cache: cache) { piece in
+                    self?.offlinePiece(piece, key: key)
+                }
+                self?.endOffline(key: key, stopped: false, line: nil)
+            } catch is CancellationError {
+                self?.endOffline(key: key, stopped: true, line: nil)
+            } catch OfflineAnswerError.capReached {
+                self?.endOffline(key: key, stopped: false, line: OfflineClaude.capLine)
+            } catch OfflineAnswerError.failed(let f) {
+                self?.endOffline(key: key, stopped: false, line: OfflineClaude.line(f))
+            } catch {
+                self?.endOffline(key: key, stopped: false, line: ChatController.offlineLine)
+            }
+        }
+    }
+
+    private func offlinePiece(_ piece: String, key: String) {
+        guard offlineKey == key, let i = turns.firstIndex(where: { $0.key == key }) else { return }
+        turns[i].answer += piece
+        live?.text += piece
+    }
+
+    /// The offline answer ended: finished (line nil), stopped by the user, or failed with `line`.
+    private func endOffline(key: String, stopped: Bool, line: String?) {
+        guard offlineKey == key else { return }
+        offlineKey = nil
+        offlineTask = nil
+        guard let i = turns.firstIndex(where: { $0.key == key }) else {
+            live = nil
+            return
+        }
+        let text = turns[i].answer
+        if let l = line, text.isEmpty, !stopped {
+            failSend(key: key, question: turns[i].question, line: l)
+            return
+        }
+        turns[i].streaming = false
+        turns[i].step = nil
+        turns[i].tier = nil
+        if stopped {
+            turns[i].note = ChatTurns.stoppedLine(hasText: !text.isEmpty) + " " + OfflineClaude.footerLine
+        } else if let l = line {
+            turns[i].note = l + " " + OfflineClaude.footerLine
+        } else {
+            turns[i].note = OfflineClaude.footerLine
+        }
+        live = nil
+        if !stopped && line == nil && !text.isEmpty {
+            Haptics.success()
+            happyBlink()
+        }
+    }
+
     private func onEvent(_ e: AtlasEvent) {
-        guard let l = live else { return }
+        guard offlineTask == nil, let l = live else { return }
         let n = l.applying(e)
         live = n
         if let i = turns.lastIndex(where: { $0.streaming }) {
@@ -336,12 +431,16 @@ final class ChatController {
 
     /// The laptop went away while an answer was coming.
     func linkLost() {
-        guard let l = live else { return }
+        guard offlineTask == nil, let l = live else { return }
         finishTurn(l, stopped: true, note: "Your laptop went away before Atlas finished.")
     }
 
     func stopAnswer() async {
         stopSpeaking()
+        if let t = offlineTask {
+            t.cancel()
+            return
+        }
         guard let l0 = live else { return }
         do {
             let link = try model?.requireLink()
@@ -361,6 +460,12 @@ final class ChatController {
 
     func newChat() {
         stopSpeaking()
+        if let t = offlineTask {
+            t.cancel()
+            offlineTask = nil
+            offlineKey = nil
+            live = nil
+        }
         if live != nil {
             let link = try? model?.requireLink()
             if let l = link {

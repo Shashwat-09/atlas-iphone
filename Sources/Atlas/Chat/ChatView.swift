@@ -188,7 +188,7 @@ struct ChatView: View {
     private var composerArea: some View {
         VStack(spacing: 6) {
             if !model.online {
-                Text(ChatController.offlineLine)
+                Text(ctl.offlineHint)
                     .font(look.caption)
                     .foregroundStyle(look.palette.ink2)
                     .frame(maxWidth: .infinity, alignment: .leading)

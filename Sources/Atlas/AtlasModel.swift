@@ -78,6 +78,7 @@ final class AtlasModel {
             state = AtlasState()
             cache = OfflineCache()
             OfflineStore.clear()
+            OfflineAnswers.shared.clearAll()
             SharedStore.clearAccount()
         }
     }
@@ -127,7 +128,11 @@ final class AtlasModel {
 
     private func apply(_ s: LinkState) {
         linkState = s
-        if s == .online { lastSeen = Date() }
+        if s == .online {
+            lastSeen = Date()
+            // The laptop is back: fetch the key for offline answers and send what the phone answered meanwhile.
+            if let l = link { Task { await OfflineAnswers.shared.laptopBack(l) } }
+        }
         if s == .signedOut { stop(signedOut: true) }
     }
 
