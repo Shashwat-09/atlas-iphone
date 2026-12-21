@@ -115,6 +115,41 @@ struct SendButton: View {
     }
 }
 
+// MARK: - The ChatGPT plan
+
+/// Opens ChatGPT's own usage page.
+struct ManageUsageButton: View {
+    @Environment(\.look) private var look
+
+    var body: some View {
+        Button { ChatGPTAccount.shared.openUsage() } label: {
+            Text("Manage usage")
+                .font(look.caption)
+                .underline()
+                .foregroundStyle(look.palette.ink)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens ChatGPT's settings")
+    }
+}
+
+/// "Using ChatGPT plan", then "Manage usage": over the composer while questions go to the owner's plan.
+struct ChatGPTPlanLine: View {
+    @Environment(\.look) private var look
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(OfflineBy.chatgpt.composerLine + " \u{00B7}")
+                .font(look.caption)
+                .foregroundStyle(look.palette.ink2)
+            ManageUsageButton()
+            Spacer(minLength: 0)
+        }
+    }
+}
+
 // MARK: - One turn
 
 /// The question as a heading, the answer written below it. Touch and hold the answer for Copy, Share, Read Aloud.
@@ -151,6 +186,7 @@ struct ChatTurnView: View {
                     .font(look.caption)
                     .foregroundStyle(look.palette.ink2)
             }
+            if turn.manageUsage { ManageUsageButton() }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

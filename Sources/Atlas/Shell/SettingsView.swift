@@ -23,6 +23,7 @@ struct SettingsView: View {
             PageHeader(title: "Settings") { router.back() }
             AtlasPage(bottomInset: 24) {
                 laptopSection
+                LaptopOffSection()
                 lookSection
                 if #available(iOS 26, *) { remindersSection }
                 otherSection

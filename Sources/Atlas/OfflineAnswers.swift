@@ -2,34 +2,51 @@ import Foundation
 import Observation
 import AtlasKit
 
-enum OfflineAnswerError: Error {
-    case noKey
-    case capReached
-    case failed(OfflineClaude.Failure)
-}
-
-/// Chat answers from the Claude API while the laptop can't be reached (see AtlasKit.OfflineClaude). The key is in
-/// the Keychain (KeychainStore); the model, limit and prices, and the phone's spend and chats waiting for the laptop,
-/// are small files in Application Support. When the laptop is back: ask for the key again (at most every 6 hours),
-/// then send what the phone spent and the chats it answered.
+/// Chat answers while the laptop can't be reached: from the owner's ChatGPT plan (ChatGPTAccount) or the Claude API
+/// (see AtlasKit.OfflineClaude), as the setting "When the laptop is off" says. The Claude key is in the Keychain
+/// (KeychainStore); the model, limit and prices, and the phone's spend and chats waiting for the laptop, are small
+/// files in Application Support. When the laptop is back: ask for the key again (at most every 6 hours), then send
+/// what the phone spent and the chats it answered. The ChatGPT sign-in is never sent to the laptop.
 @MainActor @Observable
 final class OfflineAnswers {
     static let shared = OfflineAnswers()
 
     private(set) var hasKey = false
     private(set) var config: OfflineClaudeConfig?
+    /// "When the laptop is off"; nil while the owner hasn't chosen.
+    private(set) var choice: OfflineChoice?
     @ObservationIgnored private var ledger = OfflineLedger()
     @ObservationIgnored private var syncing = false
 
     private static let queue = DispatchQueue(label: "atlas.offline-claude", qos: .utility)
 
+    private static let choiceKey = "offline.choice"
+
+    var claudeReady: Bool { hasKey && config != nil }
+
+    /// Who is asked while the laptop is off, first to last.
+    var order: [OfflineBy] {
+        return OfflineChoice.order(choice, chatgpt: ChatGPTAccount.shared.standing.canAnswer, claude: claudeReady)
+    }
+
+    /// The setting's row with the tick.
+    var shownChoice: OfflineChoice {
+        return OfflineChoice.shown(choice, chatgpt: ChatGPTAccount.shared.standing.canAnswer, claude: claudeReady)
+    }
+
     /// True when a typed question can be answered without the laptop.
-    var canAnswer: Bool { hasKey && config != nil }
+    var canAnswer: Bool { !order.isEmpty }
+
+    func choose(_ c: OfflineChoice) {
+        choice = c
+        UserDefaults.standard.set(c.rawValue, forKey: OfflineAnswers.choiceKey)
+    }
 
     private init() {
         hasKey = KeychainStore.hasKey
         config = OfflineAnswers.loadConfig()
         ledger = OfflineAnswers.loadLedger()
+        choice = OfflineChoice(rawValue: UserDefaults.standard.string(forKey: OfflineAnswers.choiceKey) ?? "")
     }
 
     func capReached(now: Date = Date()) -> Bool {
@@ -39,37 +56,69 @@ final class OfflineAnswers {
 
     // MARK: Answering
 
-    /// Streams the answer from the Claude API; `onText` gets each new piece as it comes. Returns the whole text.
-    /// What was spent, and the exchange, are kept for the laptop even when the answer stops part way.
+    /// Asks ChatGPT and Claude in the setting's order until one answers; `onText` gets each new piece as it comes, and
+    /// whose it is. The exchange, and what Claude cost, are kept for the laptop even when the answer stops part way.
+    /// Throws only CancellationError (Stop).
     func answer(question: String, history: [(user: String, atlas: String)], cache: OfflineCache,
-                onText: (String) -> Void) async throws -> String {
+                onText: @escaping @MainActor (OfflineBy, String) -> Void) async throws -> OfflineResult {
+        let system = OfflineClaude.systemPrompt(memory: OfflineClaude.memoryLines(cache))
+        return try await OfflineAsk.run(order, ask: { by, piece in
+            switch by {
+            case .chatgpt:
+                try await self.askChatGPT(question: question, history: history, system: system, onText: piece)
+            case .claude:
+                try await self.askClaude(question: question, history: history, system: system, onText: piece)
+            }
+        }, onText: onText)
+    }
+
+    private func askChatGPT(question: String, history: [(user: String, atlas: String)], system: String,
+                            onText: @escaping @MainActor (String) -> Void) async throws {
+        let account = ChatGPTAccount.shared
+        let started = Date()
+        var text = ""
+        defer { keep(question: question, answer: text, by: .chatgpt, at: started) }
+        do {
+            _ = try await ChatGPTAnswers.ask(session: account.session, net: account.net, instructions: system,
+                                             history: history, question: question) { piece in
+                text += piece
+                onText(piece)
+            }
+        } catch let f as ChatGPTFailure {
+            throw OfflineTrouble(f)
+        }
+    }
+
+    private func askClaude(question: String, history: [(user: String, atlas: String)], system: String,
+                           onText: @escaping @MainActor (String) -> Void) async throws {
         guard let key = KeychainStore.read(), let cfg = config else {
             hasKey = KeychainStore.hasKey
-            throw OfflineAnswerError.noKey
+            throw OfflineTrouble(by: .claude, line: ChatController.offlineLine)
         }
         let started = Date()
-        if capReached(now: started) { throw OfflineAnswerError.capReached }
-        let system = OfflineClaude.systemPrompt(memory: OfflineClaude.memoryLines(cache))
+        if capReached(now: started) { throw OfflineTrouble(by: .claude, line: OfflineClaude.capLine) }
+        let unreachable = OfflineTrouble(by: .claude, line: OfflineClaude.line(.unreachable))
         let body = OfflineClaude.body(model: cfg.model, system: system, history: history, question: question)
-        guard let request = OfflineClaude.request(key: key, body: body) else {
-            throw OfflineAnswerError.failed(.unreachable)
-        }
+        guard let request = OfflineClaude.request(key: key, body: body) else { throw unreachable }
 
         var stream = OfflineClaudeStream()
-        defer { keep(stream, cfg: cfg, question: question, at: started) }
+        defer {
+            ledger.add(usd: OfflineClaude.cost(stream.usage, cfg), day: OfflineClaude.day(started))
+            keep(question: question, answer: stream.text, by: nil, at: started)
+        }
 
         let opened: (URLSession.AsyncBytes, URLResponse)
         do {
             opened = try await URLSession.shared.bytes(for: request)
         } catch {
             if Task.isCancelled { throw CancellationError() }
-            throw OfflineAnswerError.failed(.unreachable)
+            throw unreachable
         }
         let (bytes, response) = opened
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if let f = OfflineClaude.failure(status: status) {
             if f == .badKey { forget() }
-            throw OfflineAnswerError.failed(f)
+            throw OfflineTrouble(by: .claude, line: OfflineClaude.line(f))
         }
         do {
             reading: for try await line in bytes.lines {
@@ -79,28 +128,26 @@ final class OfflineAnswers {
                 case .some(.done):
                     break reading
                 case .some(.failed(_)):
-                    throw OfflineAnswerError.failed(.unreachable)
+                    throw unreachable
                 case .none:
                     break
                 }
             }
-        } catch let e as OfflineAnswerError {
-            throw e
+        } catch let t as OfflineTrouble {
+            throw t
         } catch {
             if Task.isCancelled { throw CancellationError() }
-            throw OfflineAnswerError.failed(.unreachable)
+            throw unreachable
         }
         if Task.isCancelled { throw CancellationError() }
-        if !stream.finished { throw OfflineAnswerError.failed(.unreachable) }
-        return stream.text
+        if !stream.finished { throw unreachable }
     }
 
-    /// Adds what one answer cost to today's spend, and the exchange to the chats for the laptop.
-    private func keep(_ stream: OfflineClaudeStream, cfg: OfflineClaudeConfig, question: String, at: Date) {
-        let day = OfflineClaude.day(at)
-        ledger.add(usd: OfflineClaude.cost(stream.usage, cfg), day: day)
-        if !stream.text.isEmpty {
-            ledger.add(OfflineChat(at: at.timeIntervalSince1970, day: day, user: question, atlas: stream.text))
+    /// Adds the exchange to the chats for the laptop, and writes what is waiting. `by` is nil for Claude.
+    private func keep(question: String, answer: String, by: OfflineBy?, at: Date) {
+        if !answer.isEmpty {
+            ledger.add(OfflineChat(at: at.timeIntervalSince1970, day: OfflineClaude.day(at), user: question,
+                                   atlas: answer, by: by))
         }
         saveLedger()
     }
@@ -139,15 +186,18 @@ final class OfflineAnswers {
         }
     }
 
-    /// Deletes the key (the laptop asked, or the API said it is wrong).
+    /// Deletes the Claude key (the laptop asked, or the API said it is wrong).
     func forget() {
         KeychainStore.delete()
         hasKey = false
     }
 
-    /// Signing out: the key, the settings and the waiting chats all go.
+    /// Signing out: the key, the ChatGPT sign-in, the settings and the waiting chats all go.
     func clearAll() {
         forget()
+        ChatGPTAccount.shared.forget()
+        choice = nil
+        UserDefaults.standard.removeObject(forKey: OfflineAnswers.choiceKey)
         config = nil
         ledger = OfflineLedger()
         let urls = [OfflineAnswers.configURL, OfflineAnswers.ledgerURL].compactMap { $0 }

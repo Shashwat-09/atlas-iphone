@@ -187,7 +187,9 @@ struct ChatView: View {
 
     private var composerArea: some View {
         VStack(spacing: 6) {
-            if model.notice == .off {
+            if model.notice == .off && ctl.usesChatGPT {
+                ChatGPTPlanLine()
+            } else if model.notice == .off {
                 Text(ctl.offlineHint)
                     .font(look.caption)
                     .foregroundStyle(look.palette.ink2)
@@ -195,7 +197,7 @@ struct ChatView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if ctl.status != nil {
-                StatusLine(message: $ctl.status)
+                StatusLine(message: $ctl.status, undoTitle: "Manage usage", onUndo: usageAction)
             }
             HStack(spacing: 8) {
                 MicButton(mode: ctl.composer.mic,
@@ -219,6 +221,12 @@ struct ChatView: View {
         // Room for the glass tab bar, which is smaller while the keyboard is up.
         .padding(.bottom, inputFocused ? 68 : 82)
         .background(look.palette.page)
+    }
+
+    /// The status line's button, only while it says that the ChatGPT limit is reached.
+    private var usageAction: (() -> Void)? {
+        guard let s = ctl.status, s == ctl.limitStatus else { return nil }
+        return { ChatGPTAccount.shared.openUsage() }
     }
 
     /// A finger went down on the microphone.

@@ -191,7 +191,11 @@ public enum OfflineClaude {
         return [
             "day": r.day,
             "usd": r.usd,
-            "chats": r.chats.map { ["at": $0.at, "user": $0.user, "atlas": $0.atlas] as [String: Any] },
+            "chats": r.chats.map { c -> [String: Any] in
+                var o: [String: Any] = ["at": c.at, "user": c.user, "atlas": c.atlas]
+                if c.by == .chatgpt { o["by"] = OfflineBy.chatgpt.rawValue }
+                return o
+            },
         ]
     }
 }
@@ -310,12 +314,15 @@ public struct OfflineChat: Equatable, Codable {
     public var day: String
     public var user: String
     public var atlas: String
+    /// Who answered; nil (also in files from before ChatGPT) means Claude.
+    public var by: OfflineBy?
 
-    public init(at: Double, day: String, user: String, atlas: String) {
+    public init(at: Double, day: String, user: String, atlas: String, by: OfflineBy? = nil) {
         self.at = at
         self.day = day
         self.user = user
         self.atlas = atlas
+        self.by = by
     }
 }
 

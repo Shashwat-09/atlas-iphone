@@ -12,6 +12,8 @@ struct Turn: Identifiable {
     var streaming = false
     var step: String?
     var note: String?
+    /// The ChatGPT limit is reached: "Manage usage" is shown under the note.
+    var manageUsage = false
     /// When the question was asked (epoch seconds).
     var time: Double?
 
