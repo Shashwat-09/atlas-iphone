@@ -29,9 +29,11 @@ enum BackgroundRefresh {
     private static func handle(_ task: BGTask) async {
         schedule() // the next one
         let work = Task { @MainActor () -> Bool in
+            await LiveSystem.sweep()
             let ok = await ReminderSync.run()
             if let account = SharedStore.loadAccount() {
                 _ = await ShareQueue.flush(account: account)
+                await ProjectOutbox.shared.flush(account: account)
             }
             return ok
         }

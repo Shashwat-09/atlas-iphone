@@ -108,6 +108,8 @@ struct StageNames: View {
 struct ReminderLockView: View {
     let text: String
     let ring: Date
+    /// It rang, and the app has not run since to take this away.
+    let over: Bool
     @Environment(\.look) private var look
 
     var body: some View {
@@ -120,17 +122,19 @@ struct ReminderLockView: View {
                     .foregroundStyle(p.ink)
                     .lineLimit(2)
                 HStack(spacing: 4) {
-                    Text("Rings at")
+                    Text(over ? "Rang at" : "Rings at")
                     Text(ring, style: .time)
                 }
                 .font(look.caption)
                 .foregroundStyle(p.ink2)
             }
             Spacer(minLength: 0)
-            CountdownText(ring: ring)
-                .font(.system(.title, design: .rounded).weight(.semibold))
-                .foregroundStyle(p.ink)
-                .frame(maxWidth: 90, alignment: .trailing)
+            if !over {
+                CountdownText(ring: ring)
+                    .font(.system(.title, design: .rounded).weight(.semibold))
+                    .foregroundStyle(p.ink)
+                    .frame(maxWidth: 90, alignment: .trailing)
+            }
         }
         .padding(16)
         .activityBackgroundTint(p.surface)
@@ -142,6 +146,7 @@ struct ReminderLockView: View {
 struct ReminderIslandBottom: View {
     let text: String
     let ring: Date
+    let over: Bool
     @Environment(\.look) private var look
 
     var body: some View {
@@ -151,7 +156,7 @@ struct ReminderIslandBottom: View {
                 .foregroundStyle(look.palette.ink)
                 .lineLimit(2)
             HStack(spacing: 4) {
-                Text("Reminder at")
+                Text(over ? "Rang at" : "Reminder at")
                 Text(ring, style: .time)
             }
             .font(look.caption)
@@ -164,7 +169,7 @@ struct ReminderIslandBottom: View {
 struct ReminderLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ReminderActivityAttributes.self) { context in
-            ReminderLockView(text: context.attributes.text, ring: context.state.ring)
+            ReminderLockView(text: context.attributes.text, ring: context.state.ring, over: context.isStale)
                 .atlasWidgetLook(WidgetData.load() ?? WidgetData.empty)
         } dynamicIsland: { context in
             DynamicIsland {
@@ -172,20 +177,24 @@ struct ReminderLiveActivity: Widget {
                     IslandEyes(state: .resting)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    CountdownText(ring: context.state.ring)
-                        .font(.title2)
-                        .frame(maxWidth: 80, alignment: .trailing)
+                    if !context.isStale {
+                        CountdownText(ring: context.state.ring)
+                            .font(.title2)
+                            .frame(maxWidth: 80, alignment: .trailing)
+                    }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    ReminderIslandBottom(text: context.attributes.text, ring: context.state.ring)
+                    ReminderIslandBottom(text: context.attributes.text, ring: context.state.ring, over: context.isStale)
                         .islandLook()
                 }
             } compactLeading: {
                 IslandEyes(state: .resting)
             } compactTrailing: {
-                CountdownText(ring: context.state.ring)
-                    .font(.caption)
-                    .frame(maxWidth: 44, alignment: .trailing)
+                if !context.isStale {
+                    CountdownText(ring: context.state.ring)
+                        .font(.caption)
+                        .frame(maxWidth: 44, alignment: .trailing)
+                }
             } minimal: {
                 IslandEyes(state: .resting)
             }
@@ -196,26 +205,51 @@ struct ReminderLiveActivity: Widget {
 
 // MARK: - Claude working
 
+/// No news any more (the app is closed, or could not update for a while): the views go quiet.
+private func isQuiet(_ context: ActivityViewContext<WorkActivityAttributes>) -> Bool {
+    return context.isStale || context.state.asleep == true
+}
+
+private func workEyes(_ context: ActivityViewContext<WorkActivityAttributes>) -> EyesState {
+    if isQuiet(context) { return .resting }
+    return context.state.needsYou == nil ? .thinking : .needsYou
+}
+
 struct WorkLockView: View {
     let title: String
     let state: WorkActivityAttributes.ContentState
+    let quiet: Bool
     @Environment(\.look) private var look
+
+    private var heading: String {
+        if quiet { return "Claude was working on" }
+        return state.needsYou == nil ? "Claude is working on" : "Claude needs you"
+    }
+
+    private var eyes: EyesState {
+        if quiet { return .resting }
+        return state.needsYou == nil ? .thinking : .needsYou
+    }
 
     var body: some View {
         let p = look.palette
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                AtlasEyes(state: state.needsYou == nil ? .thinking : .needsYou, size: 14)
-                Text(state.needsYou == nil ? "Claude is working on" : "Claude needs you")
+                AtlasEyes(state: eyes, size: 14)
+                Text(heading)
                     .font(look.label)
-                    .foregroundStyle(state.needsYou == nil ? p.ink2 : look.needsYou)
+                    .foregroundStyle(quiet || state.needsYou == nil ? p.ink2 : look.needsYou)
                 Spacer(minLength: 0)
             }
             Text(title)
                 .font(look.heading)
                 .foregroundStyle(p.ink)
                 .lineLimit(1)
-            if let q = state.needsYou {
+            if quiet {
+                Text("Open Atlas to see")
+                    .font(look.caption)
+                    .foregroundStyle(p.ink2)
+            } else if let q = state.needsYou {
                 Text(q)
                     .font(look.body)
                     .foregroundStyle(p.ink)
@@ -240,11 +274,16 @@ struct WorkLockView: View {
 
 struct WorkIslandBottom: View {
     let state: WorkActivityAttributes.ContentState
+    let quiet: Bool
     @Environment(\.look) private var look
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if let q = state.needsYou {
+            if quiet {
+                Text("Open Atlas to see")
+                    .font(look.caption)
+                    .foregroundStyle(look.palette.ink2)
+            } else if let q = state.needsYou {
                 Text("Claude needs you")
                     .font(look.label)
                     .foregroundStyle(look.needsYou)
@@ -267,17 +306,19 @@ struct WorkIslandBottom: View {
 struct WorkLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkActivityAttributes.self) { context in
-            WorkLockView(title: context.attributes.title, state: context.state)
+            WorkLockView(title: context.attributes.title, state: context.state, quiet: isQuiet(context))
                 .atlasWidgetLook(WidgetData.load() ?? WidgetData.empty)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    IslandEyes(state: context.state.needsYou == nil ? .thinking : .needsYou)
+                    IslandEyes(state: workEyes(context))
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text("Step \(context.state.stage + 1) of 4")
-                        .font(.caption)
-                        .monospacedDigit()
+                    if !isQuiet(context) {
+                        Text("Step \(context.state.stage + 1) of 4")
+                            .font(.caption)
+                            .monospacedDigit()
+                    }
                 }
                 DynamicIslandExpandedRegion(.center) {
                     Text(context.attributes.title)
@@ -285,17 +326,19 @@ struct WorkLiveActivity: Widget {
                         .lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    WorkIslandBottom(state: context.state)
+                    WorkIslandBottom(state: context.state, quiet: isQuiet(context))
                         .islandLook()
                 }
             } compactLeading: {
-                IslandEyes(state: context.state.needsYou == nil ? .thinking : .needsYou)
+                IslandEyes(state: workEyes(context))
             } compactTrailing: {
-                Text("\(context.state.stage + 1)/4")
-                    .font(.caption)
-                    .monospacedDigit()
+                if !isQuiet(context) {
+                    Text("\(context.state.stage + 1)/4")
+                        .font(.caption)
+                        .monospacedDigit()
+                }
             } minimal: {
-                IslandEyes(state: context.state.needsYou == nil ? .thinking : .needsYou)
+                IslandEyes(state: workEyes(context))
             }
             .widgetURL(WidgetRoute.url("home"))
         }

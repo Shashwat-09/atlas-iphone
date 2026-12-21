@@ -29,7 +29,7 @@ struct ChatView: View {
     }
 
     private var eyesWord: String {
-        if !model.online { return "Laptop away" }
+        if !model.online { return model.notice == .connecting ? "Connecting" : "Laptop away" }
         switch ctl.phase {
         case .listening: return "Listening"
         case .transcribing: return "Writing out your words"
@@ -187,7 +187,7 @@ struct ChatView: View {
 
     private var composerArea: some View {
         VStack(spacing: 6) {
-            if !model.online {
+            if model.notice == .off {
                 Text(ctl.offlineHint)
                     .font(look.caption)
                     .foregroundStyle(look.palette.ink2)
@@ -197,7 +197,11 @@ struct ChatView: View {
             if ctl.status != nil {
                 StatusLine(message: $ctl.status)
             }
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                MicButton(mode: ctl.composer.mic,
+                          onPress: { pressed() },
+                          onRelease: { held, modeAtPress in released(held: held, modeAtPress: modeAtPress) },
+                          onTap: { ctl.micAction() })
                 TextField(ctl.phase == .listening ? "Listening" : "Write to Atlas", text: $ctl.input)
                     .font(look.body)
                     .focused($inputFocused)
@@ -207,10 +211,7 @@ struct ChatView: View {
                     .padding(.horizontal, 16)
                     .frame(minHeight: 52)
                     .background(look.palette.surface2, in: RoundedRectangle(cornerRadius: max(look.radius, 14), style: .continuous))
-                TalkButton(mode: ctl.talkMode,
-                           onPress: { pressed() },
-                           onRelease: { held, modeAtPress in released(held: held, modeAtPress: modeAtPress) },
-                           onTap: { ctl.tapAction() })
+                SendButton(mode: ctl.composer.send) { ctl.sendAction() }
             }
         }
         .padding(.horizontal, 16)
@@ -220,25 +221,21 @@ struct ChatView: View {
         .background(look.palette.page)
     }
 
-    /// A finger went down on the round button.
+    /// A finger went down on the microphone.
     private func pressed() {
-        if ctl.talkMode == .talk {
+        if ctl.composer.mic == .talk {
             inputFocused = false
             Task { await ctl.startListening() }
         }
     }
 
     /// The finger came up. Holding for a moment and letting go sends; a tap starts or stops.
-    private func released(held: Double, modeAtPress: ChatController.TalkMode) {
+    private func released(held: Double, modeAtPress: Composer.Mic) {
         switch modeAtPress {
         case .talk:
             if held >= 0.45 && ctl.phase == .listening { ctl.stopListening() }
         case .stopListening:
             ctl.stopListening()
-        case .send:
-            ctl.sendTyped()
-        case .stopAnswer:
-            Task { await ctl.stopAnswer() }
         case .busy, .offline:
             break
         }

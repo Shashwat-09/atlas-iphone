@@ -3,19 +3,47 @@ import Foundation
 import FoundationNetworking
 #endif
 
+/// One laptop project in the "Use in a project" list. The hint tells two projects with the same name apart.
+public struct LaptopProject: Equatable, Hashable, Identifiable {
+    public var name: String
+    public var hint: String
+
+    public var id: String { return name + "\u{1F}" + hint }
+
+    public init(name: String, hint: String = "") {
+        self.name = name
+        self.hint = hint
+    }
+}
+
 /// "Use in a project": send a saved reel to a laptop project through Ship from phone
 /// (core/atlas/phone_ship.py: GET /api/ship/projects, POST /api/ship/report; the work is core/atlas/foreman/ship.py).
 public enum UseInProject {
     /// The laptop refuses text longer than this (foreman/ship.py MAX_TEXT).
     public static let maxText = 4000
 
-    /// The project names in a GET /api/ship/projects reply: {"projects":[{"name":".."}], "passkey":bool}.
-    public static func projectNames(json: [String: Any]) -> [String] {
-        var names: [String] = []
+    /// With more projects than this, the sheet shows a list with a search box.
+    public static let searchAbove = 8
+
+    /// The projects in a GET /api/ship/projects reply: {"projects":[{"name":"..","hint":".."}], ...}. The hint is
+    /// optional and other fields are ignored.
+    public static func projects(json: [String: Any]) -> [LaptopProject] {
+        var out: [LaptopProject] = []
         for p in JSON.dicts(json["projects"]) {
-            if let n = JSON.string(p["name"]), !n.isEmpty, !names.contains(n) { names.append(n) }
+            guard let n = JSON.string(p["name"]), !n.isEmpty else { continue }
+            let one = LaptopProject(name: n, hint: JSON.string(p["hint"]) ?? "")
+            if !out.contains(one) { out.append(one) }
         }
-        return names
+        return out
+    }
+
+    /// The projects whose name or hint has every word that was typed.
+    public static func matching(_ projects: [LaptopProject], _ query: String) -> [LaptopProject] {
+        let words = query.lowercased().split(separator: " ")
+        return projects.filter { p in
+            let text = (p.name + " " + p.hint).lowercased()
+            return words.allSatisfy { text.contains($0) }
+        }
     }
 
     /// What the prompt box starts with.
@@ -56,27 +84,26 @@ public enum UseInProject {
         return d
     }
 
-    /// GET /api/ship/projects: the projects with Ship from phone turned on.
-    public static func projects(account: LaptopAccount, session: URLSession = .shared) async throws -> [String] {
+    /// GET /api/ship/projects, as the laptop sent it (kept on the phone for when the laptop is off).
+    public static func projectsRaw(account: LaptopAccount, session: URLSession = .shared) async throws -> [String: Any] {
         let req = account.request("/api/ship/projects", method: "GET")
         let (data, code) = try await HTTP.send(req, session: session)
         let obj = JSON.parse(data)
         if let e = obj?["error"] as? String { throw AtlasError.laptop(e) }
         if code < 200 || code >= 300 { throw AtlasError.http(code) }
-        return projectNames(json: obj ?? [:])
+        guard let raw = obj else { throw AtlasError.badReply }
+        return raw
     }
 
-    /// POST /api/ship/report (a form with project and text). Throws the laptop's words if it refuses.
-    public static func send(account: LaptopAccount, project: String, text: String,
-                            session: URLSession = .shared) async throws {
+    /// POST /api/ship/report (a form). Never throws: a lost answer is `.later`, and the same request goes again.
+    public static func send(account: LaptopAccount, _ item: ProjectRequest,
+                            session: URLSession = .shared) async -> ProjectSendResult {
         let boundary = "atlas-" + UUID().uuidString
         var req = account.request("/api/ship/report", method: "POST")
         req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        req.httpBody = formBody(fields: [("project", project), ("text", text), ("kind", "use")], boundary: boundary)
+        req.httpBody = formBody(fields: item.fields, boundary: boundary)
         req.timeoutInterval = 60
-        let (data, code) = try await HTTP.send(req, session: session)
-        let obj = JSON.parse(data)
-        if let e = obj?["error"] as? String { throw AtlasError.laptop(e) }
-        if code < 200 || code >= 300 { throw AtlasError.http(code) }
+        guard let (data, code) = try? await HTTP.send(req, session: session) else { return .later }
+        return ProjectSendResult.from(status: code, body: data)
     }
 }

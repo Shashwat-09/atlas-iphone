@@ -65,6 +65,7 @@ struct SaveView: View {
             addField
             IndexTabs(SaveTabs.all, selection: $tab)
             StatusLine(message: $message)
+            ProjectQueueLines(saveId: nil)
             content
         }
         .refreshable {

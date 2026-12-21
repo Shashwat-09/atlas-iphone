@@ -12,9 +12,6 @@ final class ChatController {
 
     enum Phase { case idle, listening, transcribing }
 
-    /// What the round button does right now.
-    enum TalkMode { case talk, stopListening, send, stopAnswer, busy, offline }
-
     static let offlineLine = "Needs your laptop. Chat works when it is on."
     static let offlineAPILine = "Laptop is off. Typed questions are answered with the Claude API."
     static let micWhy = "Atlas uses the microphone only while you talk, to turn your voice into words."
@@ -51,6 +48,8 @@ final class ChatController {
     @ObservationIgnored private var happyTask: Task<Void, Never>?
     @ObservationIgnored private var oldestId: Double?
     @ObservationIgnored private var spokenQuestion = false
+    /// Words that were typed before the microphone was used: put back afterwards, never lost.
+    @ObservationIgnored private var draft = ""
     @ObservationIgnored private var usingRecognizer = true
     @ObservationIgnored private var historyGen = 0
     /// True while the Chat tab is on screen. Answers are only read out loud then.
@@ -85,16 +84,10 @@ final class ChatController {
     /// The line over the composer while the laptop can't be reached.
     var offlineHint: String { return answersOffline ? ChatController.offlineAPILine : ChatController.offlineLine }
 
-    var talkMode: TalkMode {
-        if phase == .listening { return .stopListening }
-        if live != nil { return .stopAnswer }
-        if phase == .transcribing { return .busy }
-        if !online {
-            let typed = !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            return answersOffline && typed ? .send : .offline
-        }
-        if !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .send }
-        return .talk
+    /// What the microphone (left) and Send (right) do right now.
+    var composer: Composer {
+        return Composer(listening: phase == .listening, transcribing: phase == .transcribing, answering: live != nil,
+                        text: input, online: online, canSend: online || answersOffline)
     }
 
     // MARK: Appearing and leaving
@@ -117,7 +110,10 @@ final class ChatController {
     func leave() {
         visible = false
         voice.cancel()
-        if phase != .idle { phase = .idle }
+        if phase != .idle {
+            phase = .idle
+            restoreDraft()
+        }
         level = 0
         speaker.release()
         speaking = false
@@ -129,6 +125,7 @@ final class ChatController {
             voice.cancel()
             phase = .idle
             level = 0
+            restoreDraft()
         }
     }
 
@@ -173,9 +170,15 @@ final class ChatController {
             status = "Atlas can't use the microphone right now. You can type instead."
             return
         }
+        draft = input
         input = ""
         phase = .listening
         Haptics.listenStart()
+    }
+
+    private func restoreDraft() {
+        if !draft.isEmpty { input = draft }
+        draft = ""
     }
 
     func stopListening() {
@@ -199,6 +202,7 @@ final class ChatController {
         case .words(let text):
             phase = .idle
             send(text, spoken: true)
+            restoreDraft()
         case .audio(let data):
             phase = .transcribing
             Task { await transcribe(data) }
@@ -206,9 +210,11 @@ final class ChatController {
             phase = .idle
             input = ""
             status = "Atlas didn't catch that. Try again."
+            restoreDraft()
         case .failed(let line):
             phase = .idle
             status = line
+            restoreDraft()
         }
     }
 
@@ -217,8 +223,10 @@ final class ChatController {
         guard let account = model?.account, model?.online == true else {
             phase = .idle
             status = ChatController.offlineLine
+            restoreDraft()
             return
         }
+        defer { restoreDraft() }
         do {
             let text = try await withLaptopTimeout(60) {
                 try await AtlasAPI.transcribe(account: account, audio: data, mime: "audio/mp4")
@@ -237,14 +245,22 @@ final class ChatController {
 
     // MARK: Buttons
 
-    /// A tap on the round button (also what VoiceOver calls).
-    func tapAction() {
-        switch talkMode {
+    /// The microphone, when VoiceOver taps it.
+    func micAction() {
+        switch composer.mic {
         case .talk: Task { await startListening() }
         case .stopListening: stopListening()
-        case .send: sendTyped()
-        case .stopAnswer: Task { await stopAnswer() }
         case .busy, .offline: break
+        }
+    }
+
+    /// The button on the right. While you talk it stops listening, which sends what was heard.
+    func sendAction() {
+        switch composer.send {
+        case .send:
+            if phase == .listening { stopListening() } else { sendTyped() }
+        case .stop: Task { await stopAnswer() }
+        case .nothing: break
         }
     }
 

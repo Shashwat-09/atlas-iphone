@@ -79,7 +79,7 @@ struct RootView: View {
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
-                if model.showingSaved { SavedDataLine(text: model.savedLine) }
+                if let line = model.noticeLine { SavedDataLine(text: line, connecting: model.notice == .connecting) }
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: AtlasRoute.self) { route in destination(route) }
@@ -186,14 +186,15 @@ struct RootView: View {
     }
 }
 
-/// The small line at the top of every tab while the laptop is off.
+/// The small line at the top of every tab while the laptop is off or the phone is still connecting.
 struct SavedDataLine: View {
     let text: String
+    let connecting: Bool
     @Environment(\.look) private var look
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "moon.zzz").accessibilityHidden(true)
+            Image(systemName: connecting ? "laptopcomputer" : "moon.zzz").accessibilityHidden(true)
             Text(text).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }

@@ -59,8 +59,11 @@ public struct WorkActivityAttributes: ActivityAttributes {
         public var line: String
         /// Set while Claude waits for an answer.
         public var needsYou: String?
+        /// True once Atlas stopped following the work (the app is closed): the views say "Open Atlas to see".
+        public var asleep: Bool?
 
-        public init(stage: Int, line: String, needsYou: String? = nil) {
+        public init(stage: Int, line: String, needsYou: String? = nil, asleep: Bool? = nil) {
+            self.asleep = asleep
             self.stage = stage
             self.line = line
             self.needsYou = needsYou

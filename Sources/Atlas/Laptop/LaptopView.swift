@@ -102,7 +102,7 @@ struct LaptopView: View {
             .accessibilityElement(children: .combine)
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                Text(LaptopWords.offline(model.lastSeen))
+                Text(model.notice == .connecting ? LinkWords.connecting : LaptopWords.offline(model.lastSeen))
                     .font(look.body)
                     .foregroundStyle(look.palette.ink)
                 PillButton("Try Again", style: .secondary) {

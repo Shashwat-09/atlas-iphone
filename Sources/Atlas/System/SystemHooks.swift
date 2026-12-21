@@ -25,6 +25,11 @@ enum SystemHooks {
         LiveSystem.wentToBackground(model: model)
     }
 
+    /// The laptop can't be reached: the phone is connecting again, or the laptop is off.
+    static func laptopAway(model: AtlasModel) {
+        LiveSystem.laptopAway(model: model)
+    }
+
     /// After sign-in, or when a saved session starts at launch.
     static func signedIn(model: AtlasModel) {
         RemindersSystem.signedIn(model: model)

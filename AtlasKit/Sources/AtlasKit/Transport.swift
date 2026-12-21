@@ -15,6 +15,8 @@ public protocol SocketTransport: AnyObject {
     /// Throws when the socket closed or failed.
     func receive() async throws -> SocketMessage
     func close(code: Int)
+    /// Asks the other side for a sign of life. `alive` is called when it answers, and never when it does not.
+    func ping(_ alive: @escaping @Sendable () -> Void)
 }
 
 public final class URLSessionSocketTransport: SocketTransport {
@@ -38,6 +40,12 @@ public final class URLSessionSocketTransport: SocketTransport {
     public func send(text: String) {
         let t = currentTask()
         t?.send(URLSessionWebSocketTask.Message.string(text)) { _ in }
+    }
+
+    public func ping(_ alive: @escaping @Sendable () -> Void) {
+        currentTask()?.sendPing { error in
+            if error == nil { alive() }
+        }
     }
 
     private func currentTask() -> URLSessionWebSocketTask? {

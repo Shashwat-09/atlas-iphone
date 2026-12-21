@@ -19,26 +19,23 @@ struct ChatEyes: View {
     }
 }
 
-// MARK: - Talk button
+// MARK: - Microphone and Send
 
-/// The round button: tap to talk or hold and let go. While Atlas answers it is Stop. With words typed it sends.
-struct TalkButton: View {
-    let mode: ChatController.TalkMode
+/// The microphone, left of the text: tap to talk, or hold and let go to send.
+struct MicButton: View {
+    let mode: Composer.Mic
     let onPress: () -> Void
-    let onRelease: (_ held: Double, _ modeAtPress: ChatController.TalkMode) -> Void
+    let onRelease: (_ held: Double, _ modeAtPress: Composer.Mic) -> Void
     let onTap: () -> Void
 
     @Environment(\.look) private var look
     @State private var downAt: Date?
-    @State private var modeAtPress: ChatController.TalkMode = .talk
+    @State private var modeAtPress: Composer.Mic = .talk
 
     private var symbol: String {
         switch mode {
-        case .talk: return "mic.fill"
+        case .talk, .busy: return "mic.fill"
         case .stopListening: return "stop.fill"
-        case .send: return "arrow.up"
-        case .stopAnswer: return "stop.fill"
-        case .busy: return "ellipsis"
         case .offline: return "mic.slash.fill"
         }
     }
@@ -47,8 +44,6 @@ struct TalkButton: View {
         switch mode {
         case .talk: return "Talk to Atlas"
         case .stopListening: return "Stop listening"
-        case .send: return "Send"
-        case .stopAnswer: return "Stop Atlas"
         case .busy: return "Atlas is working on it"
         case .offline: return "Talking needs your laptop"
         }
@@ -58,23 +53,18 @@ struct TalkButton: View {
         return mode != .busy && mode != .offline
     }
 
-    private var fill: Color {
-        if !enabled { return look.palette.surface2 }
-        return look.palette.accent
-    }
-
-    private var glyph: Color {
-        if !enabled { return look.palette.ink2 }
-        return look.palette.onAccent
+    private var listening: Bool {
+        return mode == .stopListening
     }
 
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 20, weight: .semibold))
-            .foregroundStyle(glyph)
-            .frame(width: 52, height: 52)
-            .background(fill, in: Circle())
-            .contentShape(Circle())
+            .foregroundStyle(listening ? look.palette.onAccent : look.palette.ink)
+            .frame(width: 44, height: 44)
+            .background(listening ? look.palette.accent : Color.clear, in: Circle())
+            .opacity(enabled ? 1 : 0.4)
+            .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { _ in
@@ -96,6 +86,32 @@ struct TalkButton: View {
             .accessibilityLabel(spoken)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { if enabled { onTap() } }
+    }
+}
+
+/// Send, always at the right end: dim with nothing to send, and Stop while Atlas answers.
+struct SendButton: View {
+    let mode: Composer.Send
+    let action: () -> Void
+
+    @Environment(\.look) private var look
+
+    private var dim: Bool {
+        return mode == .nothing
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: mode == .stop ? "stop.fill" : "arrow.up")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(dim ? look.palette.ink2 : look.palette.onAccent)
+                .frame(width: 48, height: 48)
+                .background(dim ? look.palette.surface2 : look.palette.accent, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(dim)
+        .accessibilityLabel(mode == .stop ? "Stop Atlas" : "Send")
     }
 }
 

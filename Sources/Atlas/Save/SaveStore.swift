@@ -28,7 +28,10 @@ final class SaveStore {
         do {
             let raw = try await AtlasAPI.saveListRaw(link, q: query.isEmpty ? nil : query, limit: 500)
             let list = SaveList(json: raw)
-            if query.isEmpty { model.remember("save", raw) }
+            if query.isEmpty {
+                model.remember("save", raw)
+                SaveKeeper.shared.start(model: model)
+            }
             let grew = loaded && query.isEmpty && list.total > total
             items = list.items
             collections = list.collections
@@ -42,7 +45,7 @@ final class SaveStore {
         }
     }
 
-    /// The laptop is off: the list as it was last saved (covers may be missing). A search looks through that list.
+    /// The laptop is off: the list as it was last saved. A search looks through that list.
     private func showSaved(model: AtlasModel, query: String) {
         guard let raw = model.cached("save") else {
             failed = !loaded
@@ -90,8 +93,17 @@ final class SaveStore {
         }
     }
 
+    /// The details from the laptop, or the copy kept on the phone when the laptop can't be reached.
     func full(model: AtlasModel, id: Int) async throws -> SaveFull {
-        let link = try model.requireLink()
-        return try await AtlasAPI.saveGet(link, id: id)
+        do {
+            let link = try model.requireLink()
+            let raw = try await AtlasAPI.saveGetRaw(link, id: id)
+            guard let full = SaveFull(json: raw) else { throw AtlasError.badReply }
+            SaveKeeper.shared.fresh(id, raw)
+            return full
+        } catch {
+            if let kept = SaveKeeper.shared.full(id) { return kept }
+            throw error
+        }
     }
 }

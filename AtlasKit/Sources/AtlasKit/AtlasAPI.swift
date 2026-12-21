@@ -112,10 +112,16 @@ public enum AtlasAPI {
     }
 
     public static func saveGet(_ link: PhoneLink, id: Int) async throws -> SaveFull {
+        guard let full = SaveFull(json: try await saveGetRaw(link, id: id)) else { throw AtlasError.badReply }
+        return full
+    }
+
+    /// The laptop's own JSON for one save (kept on the phone for when the laptop is off).
+    public static func saveGetRaw(_ link: PhoneLink, id: Int) async throws -> [String: Any] {
         let r = try await call(link, "save.get", ["id": id])
         try okOrThrow(r)
-        guard let item = JSON.dict(r["item"]), let full = SaveFull(json: item) else { throw AtlasError.badReply }
-        return full
+        guard let item = JSON.dict(r["item"]) else { throw AtlasError.badReply }
+        return item
     }
 
     @discardableResult

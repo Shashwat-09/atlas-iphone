@@ -50,7 +50,14 @@ struct SaveDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             noteBlock
             summaryBlock
+            if full == nil && !model.online {
+                Text("The rest of this one isn't on this phone. It shows when your laptop is on.")
+                    .font(look.caption)
+                    .foregroundStyle(look.palette.ink2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             buttons
+            ProjectQueueLines(saveId: brief.id)
             StatusLine(message: $message)
         }
         .background(look.palette.page.ignoresSafeArea())
@@ -60,14 +67,17 @@ struct SaveDetailView: View {
                     if value.startLocation.x < 40 && value.translation.width > 80 { onClose() }
                 }
         )
-        .task(id: brief.id) {
-            full = try? await store.full(model: model, id: brief.id)
+        .task(id: "\(brief.id)|\(model.online)") {
+            // The copy on the phone at once, then the laptop's newest.
+            if full == nil { full = SaveKeeper.shared.full(brief.id) }
+            if let newest = try? await store.full(model: model, id: brief.id) { full = newest }
         }
         .sheet(item: $shareItem) { item in
             SaveActivitySheet(items: item.items)
         }
         .sheet(isPresented: $useOpen) {
-            UseInProjectSheet(title: current.title.isEmpty ? current.source : current.title,
+            UseInProjectSheet(saveId: brief.id,
+                              title: current.title.isEmpty ? current.source : current.title,
                               link: full?.url ?? "",
                               summary: full?.summary ?? "") { sent in
                 message = sent
@@ -139,7 +149,7 @@ struct SaveDetailView: View {
                 .disabled(full == nil)
             }
             PillButton("Use in a project", style: .outline) { useOpen = true }
-                .disabled(full == nil || !model.online)
+                .disabled(full == nil)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

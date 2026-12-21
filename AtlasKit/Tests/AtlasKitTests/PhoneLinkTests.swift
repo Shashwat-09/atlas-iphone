@@ -11,6 +11,12 @@ final class FakeTransport: SocketTransport {
     private var closedFlag = false
     private var sentTexts: [String] = []
     private var firstRequest: URLRequest?
+    /// Whether a ping is answered (a socket that died while the app was asleep never answers).
+    var answersPing = true
+
+    func ping(_ alive: @escaping @Sendable () -> Void) {
+        if answersPing { alive() }
+    }
 
     func connect(request: URLRequest) {
         lock.lock()
@@ -300,6 +306,51 @@ final class PhoneLinkTests: XCTestCase {
         let sent = await waitUntil { t.frame(type: "todo.set") != nil }
         XCTAssertTrue(sent)
         XCTAssertNil(t.frame(type: "todo.set")?["id"])
+        link.stop()
+    }
+
+    func testKickDropsASocketThatDiedAndConnectsAtOnce() async {
+        let box = TransportBox()
+        let link = makeLink(box)
+        link.setWaits(hello: 5, pong: 0.05)
+        guard let t = await online(link, box) else { return XCTFail("not online") }
+        link.kick()
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(box.made.count, 1, "a living socket is kept")
+        XCTAssertEqual(link.linkState, .online)
+        t.answersPing = false
+        link.kick()
+        let again = await waitUntil { box.made.count == 2 }
+        XCTAssertTrue(again)
+        XCTAssertEqual(link.linkState, .connecting)
+        box.made[1].push(hello)
+        let back = await waitUntil { link.linkState == .online }
+        XCTAssertTrue(back)
+        link.stop()
+    }
+
+    func testKickEndsALongPause() async {
+        let box = TransportBox()
+        let link = makeLink(box)
+        link.setBackoffUnit(seconds: 100)
+        guard let t = await online(link, box) else { return XCTFail("not online") }
+        t.closeFromServer()
+        let off = await waitUntil { link.linkState == .offline }
+        XCTAssertTrue(off)
+        link.kick()
+        let again = await waitUntil { box.made.count == 2 }
+        XCTAssertTrue(again)
+        XCTAssertEqual(link.backoffStep, 0)
+        link.stop()
+    }
+
+    func testASocketWithoutHelloIsDropped() async {
+        let box = TransportBox()
+        let link = makeLink(box)
+        link.setWaits(hello: 0.05, pong: 4)
+        link.start()
+        let again = await waitUntil { box.made.count >= 2 }
+        XCTAssertTrue(again)
         link.stop()
     }
 }

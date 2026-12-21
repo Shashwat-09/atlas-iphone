@@ -11,7 +11,12 @@ final class AtlasModel {
     private(set) var link: PhoneLink?
     private(set) var state = AtlasState()
     private(set) var linkState: LinkState = .offline
+    /// When the laptop last answered this phone, also before this launch.
     private(set) var lastSeen: Date?
+    /// True once the laptop has answered since this launch (before that, `state` is what was saved).
+    private(set) var heard = false
+    /// What to say about the laptop: nothing while connected, "connecting", or "off".
+    private(set) var notice: LinkNotice = .connecting
     /// What the laptop last said, kept on the phone: shown while the laptop is off.
     private(set) var cache = OfflineCache()
 
@@ -20,16 +25,25 @@ final class AtlasModel {
 
     @ObservationIgnored private var listeners: [UUID: AsyncStream<AtlasEvent>.Continuation] = [:]
 
-    /// True while signed in and the laptop cannot be reached: the tabs show what was saved.
-    var showingSaved: Bool { signedIn && linkState == .offline }
+    @ObservationIgnored private var watch = LinkWatch()
+    @ObservationIgnored private var seen = LastSeen()
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    @ObservationIgnored private var inBackground = true
+    private static let seenKey = "laptop.lastSeen"
 
-    /// "Laptop is off — showing what was saved at 3:42 PM".
-    var savedLine: String { OfflineCache.savedLine(savedAt: cache.savedAt ?? lastSeen) }
+    /// The line at the top of the tabs: connecting, or off since when. Nil while connected.
+    var noticeLine: String? {
+        guard signedIn, notice != .none else { return nil }
+        return LinkWords.line(notice, lastSeen: lastSeen)
+    }
 
     init() {
         account = SharedStore.loadAccount()
         if account != nil {
             cache = OfflineStore.load()
+            let saved = UserDefaults.standard.double(forKey: AtlasModel.seenKey)
+            seen = LastSeen(saved: saved > 0 ? Date(timeIntervalSince1970: saved) : cache.savedAt)
+            lastSeen = seen.at
             if let home = cache.data("home") { state = AtlasState.fromSnapshot(home) }
         }
     }
@@ -65,6 +79,8 @@ final class AtlasModel {
             }
         }
         link = l
+        watch = LinkWatch()
+        updateNotice()
         l.start()
     }
 
@@ -73,8 +89,15 @@ final class AtlasModel {
         link?.stop()
         link = nil
         linkState = signedOut ? .signedOut : .offline
+        watch.changed(to: linkState, now: Date())
         if signedOut {
             account = nil
+            seen = LastSeen()
+            lastSeen = nil
+            heard = false
+            UserDefaults.standard.removeObject(forKey: AtlasModel.seenKey)
+            SaveKeeper.shared.clear()
+            ProjectOutbox.shared.clear()
             state = AtlasState()
             cache = OfflineCache()
             OfflineStore.clear()
@@ -86,7 +109,46 @@ final class AtlasModel {
     /// Tell the laptop whether Atlas is on screen (it skips phone pushes while it is).
     func setVisible(_ visible: Bool) {
         link?.setVisible(visible)
-        if visible { link?.kick() }
+        if visible {
+            // Opened, or back from the background: a fresh start, so the line says "connecting" and not "off".
+            if inBackground {
+                watch.opened(now: Date())
+                updateNotice()
+                if online { SaveKeeper.shared.start(model: self) }
+            }
+            link?.kick()
+        } else if let at = lastSeen {
+            UserDefaults.standard.set(at.timeIntervalSince1970, forKey: AtlasModel.seenKey)
+        }
+        inBackground = !visible
+    }
+
+    /// The laptop answered: remembered at once, written to disk at most every 30 seconds.
+    private func laptopSpoke() {
+        let now = Date()
+        let write = seen.heard(now: now)
+        lastSeen = now
+        if !heard { heard = true }
+        if write { UserDefaults.standard.set(now.timeIntervalSince1970, forKey: AtlasModel.seenKey) }
+    }
+
+    /// Works out the notice again, now and when its first seconds are over.
+    private func updateNotice() {
+        noticeTask?.cancel()
+        noticeTask = nil
+        let now = Date()
+        let n = watch.notice(now: now)
+        if n != notice {
+            notice = n
+            // Back online: the hello that follows brings the Live Activity up to date.
+            if n != .none { SystemHooks.laptopAway(model: self) }
+        }
+        if let wait = watch.recheck(now: now) {
+            noticeTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64((wait + 0.05) * 1_000_000_000))
+                if !Task.isCancelled { self?.updateNotice() }
+            }
+        }
     }
 
     /// Changes the theme and/or mode at once on this phone, then tells the laptop. Puts the old look back if the
@@ -128,8 +190,12 @@ final class AtlasModel {
 
     private func apply(_ s: LinkState) {
         linkState = s
+        watch.changed(to: s, now: Date())
+        updateNotice()
         if s == .online {
-            lastSeen = Date()
+            laptopSpoke()
+            Task { await ProjectOutbox.shared.flush(model: self) }
+            SaveKeeper.shared.start(model: self)
             // The laptop is back: fetch the key for offline answers and send what the phone answered meanwhile.
             if let l = link { Task { await OfflineAnswers.shared.laptopBack(l) } }
         }
@@ -137,7 +203,7 @@ final class AtlasModel {
     }
 
     private func receive(_ e: AtlasEvent) {
-        lastSeen = Date()
+        laptopSpoke()
         state = state.reducing(e)
         keepHome(e)
         shareLook()

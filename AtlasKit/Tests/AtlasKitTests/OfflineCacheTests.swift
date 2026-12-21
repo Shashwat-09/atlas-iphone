@@ -27,7 +27,6 @@ final class OfflineCacheTests: XCTestCase {
         let c = OfflineCache()
         XCTAssertTrue(c.isEmpty)
         XCTAssertNil(c.savedAt)
-        XCTAssertTrue(OfflineCache.savedLine(savedAt: nil).hasPrefix("Laptop is off"))
     }
 
     func testHomeSnapshotDropsPrivateParts() {
@@ -50,17 +49,5 @@ final class OfflineCacheTests: XCTestCase {
         XCTAssertEqual(AtlasState.fromSnapshot(out).todos.first?.text, "new")
         let other = AtlasEvent(type: "media.state", payload: ["todos": []], ts: 1)
         XCTAssertEqual(AtlasState.fromSnapshot(OfflineCache.home(saved, after: other)).todos.first?.text, "old")
-    }
-
-    func testSavedLine() {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(identifier: "UTC")!
-        let loc = Locale(identifier: "en_US")
-        let now = Date(timeIntervalSince1970: 1_765_000_000)
-        let same = OfflineCache.savedLine(savedAt: now.addingTimeInterval(-600), now: now, calendar: cal, locale: loc)
-        XCTAssertTrue(same.hasPrefix("Laptop is off \u{2014} showing what was saved at "), same)
-        XCTAssertFalse(same.contains("Dec"), same)
-        let old = OfflineCache.savedLine(savedAt: now.addingTimeInterval(-3 * 86400), now: now, calendar: cal, locale: loc)
-        XCTAssertTrue(old.contains("Dec"), old)
     }
 }

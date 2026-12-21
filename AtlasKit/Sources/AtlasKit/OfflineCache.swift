@@ -32,7 +32,8 @@ public struct OfflineCache {
         return Date(timeIntervalSince1970: s.at)
     }
 
-    /// The newest section time: "what was saved at".
+    /// The newest section time. Not when the laptop was last there: a section is only written when its page loads or
+    /// its lists change (see LastSeen).
     public var savedAt: Date? {
         guard let t = sections.values.map({ $0.at }).max() else { return nil }
         return Date(timeIntervalSince1970: t)
@@ -79,26 +80,5 @@ public struct OfflineCache {
             c.sections[k] = Section(at: at, data: payload)
         }
         return c
-    }
-
-    // MARK: The line at the top
-
-    /// "Laptop is off — showing what was saved at 3:42 PM" (today), or with the day when older.
-    public static func savedLine(savedAt: Date?, now: Date = Date(), calendar: Calendar = .current,
-                                 locale: Locale = .current) -> String {
-        guard let at = savedAt else { return "Laptop is off. Nothing is saved on this phone yet." }
-        let f = DateFormatter()
-        f.locale = locale
-        f.calendar = calendar
-        f.timeZone = calendar.timeZone
-        let when: String
-        if calendar.isDate(at, inSameDayAs: now) {
-            f.setLocalizedDateFormatFromTemplate("jmm")
-            when = f.string(from: at)
-        } else {
-            f.setLocalizedDateFormatFromTemplate("d MMM jmm")
-            when = f.string(from: at)
-        }
-        return "Laptop is off \u{2014} showing what was saved at \(when)"
     }
 }

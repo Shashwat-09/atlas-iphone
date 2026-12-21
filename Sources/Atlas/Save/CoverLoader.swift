@@ -3,7 +3,8 @@ import UIKit
 import AtlasKit
 import AtlasUI
 
-/// Loads cover pictures with the session cookie and Origin (LaptopAccount.request adds both) and keeps them in memory.
+/// Loads cover pictures: from memory, then the copy SaveKeeper keeps on the phone, then the laptop with the session
+/// cookie and Origin (LaptopAccount.request adds both).
 @MainActor
 final class CoverLoader {
     static let shared = CoverLoader()
@@ -23,7 +24,9 @@ final class CoverLoader {
         if let c = cached(id) { return c }
         if let running = inflight[id] { return await running.value }
         let request = account.request(path)
+        let file = SaveKeeper.coverURL(id)
         let task = Task.detached(priority: .utility) { () -> UIImage? in
+            if let url = file, let data = try? Data(contentsOf: url), let kept = UIImage(data: data) { return kept }
             guard let result = try? await URLSession.shared.data(for: request) else { return nil }
             guard let http = result.1 as? HTTPURLResponse, http.statusCode == 200 else { return nil }
             return UIImage(data: result.0)
@@ -33,6 +36,11 @@ final class CoverLoader {
         inflight[id] = nil
         if let img = img { cache.setObject(img, forKey: NSNumber(value: id)) }
         return img
+    }
+
+    /// A newer cover was kept: the next look takes that one.
+    func forget(_ id: Int) {
+        cache.removeObject(forKey: NSNumber(value: id))
     }
 
     func clear() {
@@ -45,6 +53,8 @@ final class CoverLoader {
 struct CoverView: View {
     let brief: SaveBrief
     let account: LaptopAccount?
+    /// Optional: the peek (touch and hold) may be drawn without the app's model.
+    @Environment(AtlasModel.self) private var model: AtlasModel?
     @Environment(\.look) private var look
     @State private var image: UIImage?
 
@@ -64,13 +74,16 @@ struct CoverView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: min(look.radius, 14), style: .continuous))
             .accessibilityHidden(true)
-            .task(id: "\(brief.id)|\(brief.cover)") {
+            // Runs again when the laptop comes back, for a cover that was not on the phone.
+            .task(id: "\(brief.id)|\(brief.cover)|\(model?.online ?? false)") {
                 guard brief.cover, let account = account else { return }
                 if let c = CoverLoader.shared.cached(brief.id) {
                     image = c
                     return
                 }
-                image = await CoverLoader.shared.image(id: brief.id, path: brief.coverPath, account: account)
+                if let found = await CoverLoader.shared.image(id: brief.id, path: brief.coverPath, account: account) {
+                    image = found
+                }
             }
     }
 }

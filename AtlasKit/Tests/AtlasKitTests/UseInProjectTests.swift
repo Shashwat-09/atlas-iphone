@@ -2,10 +2,16 @@ import XCTest
 @testable import AtlasKit
 
 final class UseInProjectTests: XCTestCase {
-    func testProjectNames() {
-        let n = UseInProject.projectNames(json: ["projects": [["name": "atlas"], ["name": "site"], ["name": "atlas"], ["x": 1]], "passkey": true])
-        XCTAssertEqual(n, ["atlas", "site"])
-        XCTAssertEqual(UseInProject.projectNames(json: [:]), [])
+    func testProjects() {
+        let json: [String: Any] = ["projects": [["name": "atlas", "path": "x", "other": 1], ["name": "site", "hint": "work"],
+                                                ["name": "atlas"], ["name": "site", "hint": "old"], ["x": 1]], "passkey": true]
+        let p = UseInProject.projects(json: json)
+        XCTAssertEqual(p, [LaptopProject(name: "atlas"), LaptopProject(name: "site", hint: "work"), LaptopProject(name: "site", hint: "old")])
+        XCTAssertEqual(Set(p.map { $0.id }).count, 3)
+        XCTAssertEqual(UseInProject.projects(json: [:]), [])
+        XCTAssertEqual(UseInProject.matching(p, "").count, 3)
+        XCTAssertEqual(UseInProject.matching(p, "SITE wor").map { $0.hint }, ["work"])
+        XCTAssertEqual(UseInProject.matching(p, "zzz"), [])
     }
 
     func testDefaultPrompt() {

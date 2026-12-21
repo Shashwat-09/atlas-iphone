@@ -26,7 +26,7 @@ struct AgentsOfficeView: View {
         let animate = Office3D.shouldAnimate(visible: visible && !full, active: scenePhase == .active, reduceMotion: reduceMotion)
         AtlasPage {
             if !model.online {
-                Text("Can't reach your laptop. What was last seen shows here.")
+                Text(model.notice == .connecting ? LinkWords.connecting : "Can't reach your laptop. What was last seen shows here.")
                     .font(look.caption)
                     .foregroundStyle(look.palette.ink2)
             }

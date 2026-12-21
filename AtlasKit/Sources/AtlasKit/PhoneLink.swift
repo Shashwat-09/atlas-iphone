@@ -58,6 +58,13 @@ public final class PhoneLink: @unchecked Sendable {
     private var counter = 0
     /// Seconds per backoff unit (400 ms on the phone; tests make it tiny).
     private var unit: Double = 0.4
+    /// How long a socket may take to say hello, and to answer "are you there" when the app comes back.
+    private var helloWait: Double = 15
+    private var pongWait: Double = 4
+    /// Grows with every message, so an old "are you there" is not held against a socket that spoke since.
+    private var heard = 0
+    /// When the current try began (the session check, then the socket until its hello).
+    private var tryBegan = DispatchTime.now()
 
     public init(account: LaptopAccount,
                 transportFactory: @escaping () -> SocketTransport = { URLSessionSocketTransport() },
@@ -95,6 +102,14 @@ public final class PhoneLink: @unchecked Sendable {
         q.sync { unit = seconds }
     }
 
+    /// For tests: shorter waits.
+    public func setWaits(hello: Double, pong: Double) {
+        q.sync {
+            helloWait = hello
+            pongWait = pong
+        }
+    }
+
     public func start() {
         q.async {
             self.running = true
@@ -128,13 +143,21 @@ public final class PhoneLink: @unchecked Sendable {
         }
     }
 
-    /// Reconnect now (app came to the foreground, network came back).
+    /// Reconnect now (app came to the foreground, network came back): no waiting out a long pause, no hanging on to
+    /// a try or a socket that died while the app was asleep.
     public func kick() {
         q.async {
             guard self.running else { return }
             self.reconnectWork?.cancel()
             self.reconnectWork = nil
-            if self.transport == nil && !self.connecting { self.beginConnect() }
+            self.step = 0
+            if self.state == .online {
+                self.checkAlive()
+            } else if self.transport == nil && !self.connecting {
+                self.beginConnect()
+            } else if self.tryBegan + self.pongWait < DispatchTime.now() {
+                self.restart()
+            }
         }
     }
 
@@ -223,9 +246,38 @@ public final class PhoneLink: @unchecked Sendable {
         visibleTimer = timer
     }
 
+    /// Asks the open socket for a sign of life; without one it is dropped and a new one is opened at once.
+    private func checkAlive() {
+        guard let t = transport else { return }
+        let before = heard
+        t.ping { [weak self] in
+            guard let self = self else { return }
+            self.q.async { if self.transport === t { self.heard += 1 } }
+        }
+        q.asyncAfter(deadline: .now() + pongWait) { [weak self] in
+            guard let self = self, self.running, self.transport === t, self.heard == before else { return }
+            self.restart()
+        }
+    }
+
+    /// Drops the current try or socket and starts a new one now.
+    private func restart() {
+        generation += 1
+        connecting = false
+        reconnectWork?.cancel()
+        reconnectWork = nil
+        stopVisibleTimer()
+        let old = transport
+        transport = nil
+        old?.close(code: 1000)
+        failAll(AtlasError.notConnected)
+        beginConnect()
+    }
+
     private func beginConnect() {
         guard running, !connecting, transport == nil else { return }
         connecting = true
+        tryBegan = DispatchTime.now()
         setState(.connecting)
         let gen = generation
         let check = sessionCheck
@@ -256,6 +308,10 @@ public final class PhoneLink: @unchecked Sendable {
         let t = transportFactory()
         transport = t
         t.connect(request: account.socketRequest("/api/ws?visible=\(visible ? 1 : 0)&notices=1"))
+        q.asyncAfter(deadline: .now() + helloWait) { [weak self] in
+            guard let self = self, self.transport === t, self.state != .online else { return }
+            self.closed(t)
+        }
         Task { [weak self] in
             while true {
                 do {
@@ -299,6 +355,7 @@ public final class PhoneLink: @unchecked Sendable {
 
     private func handle(_ m: SocketMessage, _ t: SocketTransport) {
         guard transport === t else { return }
+        heard += 1
         var text: String?
         switch m {
         case .text(let s): text = s
