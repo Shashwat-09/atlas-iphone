@@ -92,6 +92,7 @@ final class VoiceListener {
     /// Starts listening. `useRecognizer` false (or no recognizer for this language) records for the laptop instead.
     func start(useRecognizer: Bool) throws {
         cancel()
+        if TalkMic.busy { throw VoiceError.noMicrophone }
         delivered = false
         heard = ""
         spoke = false
@@ -332,6 +333,6 @@ final class VoiceListener {
             try? FileManager.default.removeItem(at: url)
             recorderURL = nil
         }
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        TalkMic.letGo()
     }
 }

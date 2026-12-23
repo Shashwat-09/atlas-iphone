@@ -243,8 +243,9 @@ struct ChatGPTSignInPage: UIViewControllerRepresentable {
             self.onCancel = onCancel
         }
 
-        func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
-            onCancel()
+        // The protocol itself is not tied to the main actor; Safari's view calls it on the main thread.
+        nonisolated func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
+            MainActor.assumeIsolated { onCancel() }
         }
     }
 }

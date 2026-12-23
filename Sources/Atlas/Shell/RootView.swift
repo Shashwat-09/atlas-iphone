@@ -117,6 +117,9 @@ struct RootView: View {
         case .settings: SettingsView().pushedPage()
         case .agents: AgentsView().pushedPage()
         case .web(let query): WebPage(query: query).pushedPage()
+        case .talks: TalksView().pushedPage()
+        case .talkRecorder: TalkRecordView().pushedPage()
+        case .talk(let id): TalkView(id: id).pushedPage()
         }
     }
 

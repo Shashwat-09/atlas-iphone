@@ -14,7 +14,8 @@ final class AnswerSpeaker: NSObject, AVSpeechSynthesizerDelegate {
 
     func speak(_ text: String) {
         let t = String(text.prefix(3900)).trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.isEmpty { return }
+        // Reading aloud would take the sound settings away from a talk that is being recorded.
+        if t.isEmpty || TalkMic.busy { return }
         stop()
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
@@ -49,7 +50,7 @@ final class AnswerSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         synth = nil
         setSpeaking(false)
         holdsSession = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        TalkMic.letGo()
     }
 
     private func setSpeaking(_ on: Bool) {
@@ -63,7 +64,7 @@ final class AnswerSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         setSpeaking(false)
         guard holdsSession, synth?.isSpeaking != true else { return }
         holdsSession = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        TalkMic.letGo()
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {

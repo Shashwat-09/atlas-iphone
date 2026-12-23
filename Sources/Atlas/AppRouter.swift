@@ -7,11 +7,14 @@ enum AtlasRoute: Hashable {
     case settings
     case agents                   // the Agents page
     case web(String)              // the laptop's phone page at /?tab=<query>
+    case talks                    // every talk, on the phone and on the laptop
+    case talkRecorder             // the recording page
+    case talk(String)             // one talk's notes, by the laptop's id
 }
 
 /// Where the app is. Screens call these methods; the shell (RootView) draws from `tab` and `path`.
 /// Route strings are the same as Android's: home, chat, chat.listen, save, brain, laptop, save.clip, screen,
-/// screen.control, settings, agents, web:<query>. URL form: atlasapp://open?route=<route>&conv=<id>
+/// screen.control, settings, agents, web:<query>, talks, talk.recording, talk:<id>. URL form: atlasapp://open?route=<route>&conv=<id>
 @MainActor @Observable
 final class AppRouter {
     /// "home", "chat", "save", "brain" or "laptop".
@@ -47,6 +50,19 @@ final class AppRouter {
         if path.last != .agents { path.append(.agents) }
     }
 
+    func openTalks() {
+        if path.last != .talks { path.append(.talks) }
+    }
+
+    /// The recording page. Only opens it: a recording starts by a tap in Atlas, never from a link.
+    func openTalkRecorder() {
+        if path.last != .talkRecorder { path.append(.talkRecorder) }
+    }
+
+    func openTalk(_ id: String) {
+        if path.last != .talk(id) { path.append(.talk(id)) }
+    }
+
     func back() {
         if !path.isEmpty { path.removeLast() } else if tab != "home" { tab = "home" }
     }
@@ -63,8 +79,16 @@ final class AppRouter {
         case "screen.control": showTab("laptop"); openScreen(control: true)
         case "settings": openSettings()
         case "agents": openAgents()
+        case "talks": openTalks()
+        case "talk.recording": if TalkRecorder.shared.isOn { openTalkRecorder() } else { openTalks() }
         default:
-            if route.hasPrefix("web:") { openWeb(String(route.dropFirst(4))) } else { showTab("home") }
+            if route.hasPrefix("web:") {
+                openWeb(String(route.dropFirst(4)))
+            } else if route.hasPrefix("talk:") && route.count > 5 {
+                openTalk(String(route.dropFirst(5)))
+            } else {
+                showTab("home")
+            }
         }
     }
 

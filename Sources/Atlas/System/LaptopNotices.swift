@@ -36,6 +36,9 @@ enum LaptopNotices {
         let tag = JSON.string(p["tag"]) ?? ""
         let conv = JSON.idString(p["conv"])
         let loud = JSON.bool(p["loud"]) ?? false
-        await ReminderNotifications.postLaptop(title: title, body: body, tab: tab, tag: tag, conv: conv, loud: loud)
+        // "Notes are ready": a tap opens that talk.
+        let talk = JSON.idString(p["talk"]) ?? JSON.idString(JSON.dict(p["ref"])?["talk"])
+        await ReminderNotifications.postLaptop(title: title, body: body, tab: tab, tag: tag, conv: conv, loud: loud,
+                                               page: talk.map { "talk:" + $0 })
     }
 }

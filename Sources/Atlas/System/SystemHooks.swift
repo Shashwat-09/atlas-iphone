@@ -4,19 +4,28 @@ import AtlasUI
 
 /// The phone-wide parts hook in here. The shell calls SystemHooks at these moments; SystemHooks passes each call on
 /// to RemindersSystem (reminders, notifications, AlarmKit, background refresh, the share queue) and LiveSystem
-/// (Live Activities, widgets, controls).
+/// (Live Activities, widgets, controls), and to the talks (recording and sending).
 @MainActor
 enum SystemHooks {
     /// Once, from AtlasApp.init (register background tasks, notification categories, the notification delegate).
     static func launch() {
         RemindersSystem.launch()
         LiveSystem.launch()
+        TalkStop.action = {
+            TalkRecorder.shared.stop()
+            TalkIsland.sweep()
+        }
+        TalkIsland.sweep()
+        TalkKeeper.shared.launch()
     }
 
     /// Each time the app comes to the front.
     static func becameActive(model: AtlasModel) {
         RemindersSystem.becameActive(model: model)
         LiveSystem.becameActive(model: model)
+        TalkRecorder.shared.cameToFront()
+        TalkKeeper.shared.cameToFront()
+        if model.online { Task { await TalkKeeper.shared.hurry() } }
     }
 
     /// When the app goes to the background.

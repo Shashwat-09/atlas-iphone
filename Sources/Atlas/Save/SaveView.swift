@@ -63,6 +63,7 @@ struct SaveView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             searchField
             addField
+            TalkEntry()
             IndexTabs(SaveTabs.all, selection: $tab)
             StatusLine(message: $message)
             ProjectQueueLines(saveId: nil)

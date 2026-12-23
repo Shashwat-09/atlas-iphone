@@ -7,9 +7,9 @@
     <string>Atlas</string>
     <!-- The version Settings shows. Raise both, in all three plists, with every change to the app. -->
     <key>CFBundleShortVersionString</key>
-    <string>1.2.0</string>
+    <string>1.3.0</string>
     <key>CFBundleVersion</key>
-    <string>3</string>
+    <string>4</string>
     <!-- The App Group the app and its extensions share (scripts/iphone/set-id.sh rewrites it with the bundle id). -->
     <key>AtlasAppGroup</key>
     <string>group.com.example.atlas</string>
@@ -34,7 +34,7 @@
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Atlas listens when you press Talk, so you can ask it things by voice.</string>
+    <string>Atlas listens when you press Talk, so you can ask it things by voice, and when you record a talk to get its notes.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Atlas writes out what you say on this iPhone before it sends your question to your laptop.</string>
     <key>NSCameraUsageDescription</key>

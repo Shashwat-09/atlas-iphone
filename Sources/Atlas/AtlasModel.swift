@@ -98,6 +98,8 @@ final class AtlasModel {
             UserDefaults.standard.removeObject(forKey: AtlasModel.seenKey)
             SaveKeeper.shared.clear()
             ProjectOutbox.shared.clear()
+            // By the person, after asking: the talks on the phone go too. By the laptop: unsent ones wait for a word.
+            if ShellFlags.signedOutByUser { TalkKeeper.shared.clear() } else { TalkKeeper.shared.laptopLeft() }
             state = AtlasState()
             cache = OfflineCache()
             OfflineStore.clear()
@@ -196,6 +198,7 @@ final class AtlasModel {
             laptopSpoke()
             Task { await ProjectOutbox.shared.flush(model: self) }
             SaveKeeper.shared.start(model: self)
+            Task { await TalkKeeper.shared.hurry() }
             // The laptop is back: fetch the key for offline answers and send what the phone answered meanwhile.
             if let l = link { Task { await OfflineAnswers.shared.laptopBack(l) } }
         }

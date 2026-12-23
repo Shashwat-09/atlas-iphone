@@ -1,6 +1,6 @@
 // Bundle.swift
 // The widget extension: widgets, the Control Center control and the Live Activities (a reminder counting down,
-// Claude working, and on iOS 26 the system alarm's snooze countdown).
+// Claude working, a talk being recorded, and on iOS 26 the system alarm's snooze countdown).
 
 import SwiftUI
 import WidgetKit
@@ -16,6 +16,7 @@ struct AtlasWidgetBundle: WidgetBundle {
         TalkControl()
         ReminderLiveActivity()
         WorkLiveActivity()
+        TalkLiveActivity()
         #if canImport(AlarmKit)
         // WidgetBundleBuilder.buildLimitedAvailability lets an iOS 26 widget sit in this iOS 18 bundle.
         if #available(iOS 26.0, *) {

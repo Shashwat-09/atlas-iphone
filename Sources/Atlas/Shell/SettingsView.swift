@@ -45,6 +45,10 @@ struct SettingsView: View {
         .confirmationDialog("Sign out of Atlas on this iPhone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { signOut() }
             Button("Cancel", role: .cancel) {}
+        } message: {
+            if let lost = TalkWords.signOut(unsent: TalkKeeper.shared.unsent, recording: TalkRecorder.shared.isOn) {
+                Text(lost)
+            }
         }
     }
 

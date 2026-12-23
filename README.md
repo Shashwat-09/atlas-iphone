@@ -6,6 +6,8 @@ pair the phone inside the app.
 
 What it does: Home, Chat, Save, Brain and Laptop screens; reminders that ring with no internet and the laptop off
 (notifications with Done and Snooze 10 Minutes, or a real alarm on iOS 26); laptop messages while the app is open;
+"Record a talk" (the phone on the table, also with the screen locked and the laptop off; the laptop makes the notes, the
+to-dos and who said what, and the sound leaves the phone once the laptop has all of it);
 "Save to Atlas" in the Share Sheet (saves wait on the phone when the laptop is off); widgets, Live Activities and
 controls; unlock the laptop with Face ID.
 
@@ -112,3 +114,7 @@ without it.
    the row, scroll to More and switch it on. If the install complains about too many apps, the free plan's 3-app
    limit is the cause: remove an old sideloaded app.
 6. **Offline save:** share a link with the laptop off; open Atlas later and it goes through.
+7. **Record a talk:** record 3 minutes with the screen locked, get a phone call in the middle, and stop from the Lock
+   Screen. It should pause for the call, go on by itself, and show in Talks. Then once with the laptop off: it says "Will
+   be sent when your laptop is on" and goes by itself later, also with Atlas closed (not swiped away: iOS then stops the
+   uploads until Atlas is opened again).

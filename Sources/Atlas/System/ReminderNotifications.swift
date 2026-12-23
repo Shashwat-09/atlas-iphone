@@ -106,7 +106,9 @@ enum ReminderNotifications {
     // MARK: laptop messages
 
     /// A message from the laptop (CONTRACT section 8), shown when the app is not on screen. Same tag = same notification.
-    static func postLaptop(title: String, body: String, tab: String, tag: String, conv: String?, loud: Bool) async {
+    /// `page`: the route a tap opens, when the tab doesn't say it.
+    static func postLaptop(title: String, body: String, tab: String, tag: String, conv: String?, loud: Bool,
+                           page: String? = nil) async {
         let c = UNMutableNotificationContent()
         c.title = title.isEmpty ? "Atlas" : title
         c.body = body
@@ -116,9 +118,9 @@ enum ReminderNotifications {
         c.interruptionLevel = loud ? .timeSensitive : .active
         let route: String
         switch tab {
-        case "buddy": route = "chat"
-        case "laptop": route = "laptop"
-        default: route = "home"
+        case "buddy": route = page ?? "chat"
+        case "laptop": route = page ?? "laptop"
+        default: route = page ?? "home"
         }
         c.userInfo = ["url": AppRouter.url(route: route, conv: route == "chat" ? conv : nil).absoluteString]
         let id = "laptop." + (tag.isEmpty ? UUID().uuidString : tag)

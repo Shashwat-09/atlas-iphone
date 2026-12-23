@@ -30,6 +30,7 @@ struct ConnectView: View {
     @State private var rejectedToken: String?
     @State private var localNote: String?
     @State private var started = false
+    @State private var askDeleteTalks = false
 
     var body: some View {
         AtlasPage(eyes: eyesState, bottomInset: 24) {
@@ -43,6 +44,12 @@ struct ConnectView: View {
             case .signIn:
                 signInStep
             }
+            keptTalks
+        }
+        .confirmationDialog("Delete the talks that were not sent? They are gone for good.", isPresented: $askDeleteTalks,
+                            titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { TalkKeeper.shared.clear() }
+            Button("Cancel", role: .cancel) {}
         }
         .onAppear {
             if started { return }
@@ -66,6 +73,26 @@ struct ConnectView: View {
                 await runCheck(token: token)
                 if pendingToken == nil { return }
             }
+        }
+    }
+
+    /// The laptop signed this phone out while talks were not sent: they wait for that same laptop.
+    @ViewBuilder
+    private var keptTalks: some View {
+        let unsent = TalkKeeper.shared.unsent
+        if unsent > 0 {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(TalkWords.left(unsent: unsent))
+                    .font(look.body)
+                    .foregroundStyle(look.palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Delete unsent talks") { askDeleteTalks = true }
+                    .font(look.body)
+                    .foregroundStyle(look.palette.bad)
+                    .frame(minHeight: 44)
+            }
+            .padding(16)
+            .talkCard(look)
         }
     }
 

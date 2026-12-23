@@ -149,6 +149,7 @@ final class ChatController {
     }
 
     func speakNow(_ markdown: String) {
+        if TalkMic.busy { status = TalkMic.chatLine }
         speaker.speak(MiniMarkdown.plainText(markdown, includeCode: false))
     }
 
@@ -160,6 +161,10 @@ final class ChatController {
             return
         }
         if phase != .idle || live != nil { return }
+        if TalkMic.busy {
+            status = TalkMic.chatLine
+            return
+        }
         stopSpeaking()
         if VoiceListener.needsAsking() { status = ChatController.micWhy }
         let mic = await VoiceListener.requestMic()

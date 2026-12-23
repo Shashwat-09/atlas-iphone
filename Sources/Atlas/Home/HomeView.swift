@@ -74,6 +74,7 @@ struct HomeView: View {
         AtlasPage(eyes: eyesState) {
             header
             needsSection
+            TalkEntry()
             todoSection
             calendarSection
             reminderSection
